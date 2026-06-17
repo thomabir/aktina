@@ -1,0 +1,130 @@
+"""
+Operating principle: Each ray is a branch in a tree (currently: no branching) of possible beam paths, and carries a 3x3 Jones matrix with it, in global coordinates.
+The 3x3 Jones matrix of a beam path is the left product of the Jones matrices in the ray path.
+A regular 2x2 Jones matrix can be extracted using the method in core.py.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from .geometry import Surface, Transform, normalize, perp
+from .materials import Incidence, Interaction
+
+
+@dataclass
+class Ray:
+    direction: np.ndarray
+    origin: np.ndarray = field(default_factory=lambda: np.zeros(3))
+    endpoint: np.ndarray | None = None
+    refractive_index: complex = 1.0
+    wavelength: float | None = None
+    operator: np.ndarray = field(default_factory=lambda: np.eye(3, dtype=complex))
+
+    def __post_init__(self):
+        self.direction = normalize(self.direction)
+        self.origin = np.asarray(self.origin, dtype=float)
+        if self.endpoint is not None:
+            self.endpoint = np.asarray(self.endpoint, dtype=float)
+        self.operator = np.asarray(self.operator, dtype=complex)
+
+
+@dataclass
+class Element:
+    """A surface bound to an interaction. The unit a ray hits."""
+
+    surface: Surface
+    interaction: Interaction
+
+    def interact(self, ray: Ray) -> list[Ray]:
+        t = self.surface.intersect(ray.origin, ray.direction)
+        if t is not None:
+            ray.endpoint = ray.origin + t * ray.direction
+            point = ray.endpoint
+        else:
+            point = ray.origin
+        incidence = Incidence(
+            v_in=ray.direction,
+            normal=self.surface.normal_at(point),
+            point=point,
+            n1=ray.refractive_index,
+            wavelength=ray.wavelength,
+        )
+        branches = self.interaction.interact(incidence)
+        return [
+            Ray(direction=b.direction,
+                origin=point,
+                refractive_index=ray.refractive_index
+                if b.refractive_index is None else b.refractive_index,
+                wavelength=ray.wavelength,
+                operator=b.operator @ ray.operator)
+            for b in branches
+        ]
+
+    def transformed(self, transform: Transform) -> Element:
+        return Element(self.surface.transformed(transform), self.interaction)
+
+
+@dataclass
+class TraceResult:
+    rays: list[Ray]
+
+    @property
+    def kin(self):
+        return self.rays[0].direction
+
+    @property
+    def kout(self):
+        return self.rays[-1].direction
+
+    @property
+    def M(self):
+        """Cumulative 3x3 field operator from source to exit."""
+        return self.rays[-1].operator
+
+    @property
+    def directions(self):
+        return [r.direction for r in self.rays]
+
+    @property
+    def vertices(self):
+        """Hit points along the path (origins of every ray after the first)."""
+        return [r.origin for r in self.rays[1:]]
+
+    def jones(self, in_up=(0.0, 0.0, 1.0), out_up=(0.0, 0.0, 1.0)):
+        """2x2 Jones matrix in lab-referenced end frames."""
+        return to_2x2(self.M, frame_from_up(self.kin, in_up),
+                      frame_from_up(self.kout, out_up))
+
+
+def trace(ray_or_dir, elements, wavelength=None) -> TraceResult:
+    """Trace a ray sequentially through `elements`, following primary branches.
+
+    Accepts a Ray or a bare direction vector (wrapped at the origin)."""
+    if isinstance(ray_or_dir, Ray):
+        ray = ray_or_dir
+    else:
+        ray = Ray(direction=ray_or_dir, wavelength=wavelength)
+    rays = [ray]
+    for element in elements:
+        ray = element.interact(ray)[0]
+        rays.append(ray)
+    return TraceResult(rays)
+
+
+def frame_from_up(k, up=(0.0, 0.0, 1.0)):
+    """Orthonormal transverse frame (a, b) for direction k, as a 2x3 array."""
+    k = normalize(k)
+    up = normalize(np.asarray(up, dtype=float))
+    a = perp(k) if abs(k @ up) > 0.99 else normalize(np.cross(k, up))
+    b = np.cross(k, a)
+    return np.array([a, b])
+
+
+def to_2x2(M, in_frame, out_frame):
+    """Project a 3x3 operator onto 2x2 Jones in the given end frames.
+
+    J[i, j] = out_frame[i] . M . in_frame[j]."""
+    return out_frame @ M @ in_frame.T
