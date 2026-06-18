@@ -15,6 +15,9 @@ test = ["pytest"]
 [tool.setuptools]
 packages = ["aktina"]
 
+[tool.setuptools.package-data]
+aktina = ["data/*.csv"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]

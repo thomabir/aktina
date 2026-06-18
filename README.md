@@ -9,8 +9,13 @@ at the ends, in frames you choose.
 ## Layers
 
 - `geometry`: shapes and affine transforms (`Surface`, `Plane`, `Disk`, `Rectangle`, `Transform`)
-- `materials`: field physics at a surface (`Interaction`, `Reflector`, `fresnel_coeffs`)
+- `materials`: named refractive-index materials (`register_material`, `index_of`) and field physics at a surface (`Interaction`, `Reflector`, `fresnel_coeffs`)
 - `core`: rays, elements, and the sequential tracer (`Ray`, `Element`, `trace`)
+
+Wavelengths are in meters (SI). Materials are referred to by name; `"raw_gold"`
+ships built in (Olmon 2012 evaporated gold, 0.3-25 um). Register your own with
+`register_material(name, index)`, where `index` is a constant or a callable of
+wavelength in meters.
 
 Implemented: flat surfaces, specular reflection, sequential tracing. The
 abstractions are the seams for transmissive Fresnel interfaces, arbitrary shapes,
@@ -28,9 +33,20 @@ pip install -e .
 import numpy as np
 from aktina import Ray, mirror, trace
 
-elements = [mirror([-1, 1, 0], 0.18 + 3.43j), mirror([1, -1, 0], 0.18 + 3.43j)]
-res = trace(Ray(direction=[1, 0, 0]), elements)
-print(res.jones())
+elements = [mirror([-1, 1, 0], "raw_gold"), mirror([1, -1, 0], "raw_gold")]
+
+# One geometric path per wavelength; loop over a spectrum externally.
+for wl in [500e-9, 1e-6, 10e-6]:
+    res = trace(Ray(direction=[1, 0, 0], wavelength=wl), elements)
+    print(wl, res.jones())
+```
+
+Custom material:
+
+```python
+from aktina import register_material
+
+register_material("bk7", lambda wl: 1.5168)  # constant; or any callable of wl [m]
 ```
 
 ## Tests

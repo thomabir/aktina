@@ -11,8 +11,12 @@ Conventions:
 
 Layers:
   - geometry: shapes and affine transforms (Surface, Plane, Disk, Rectangle, Transform)
-  - materials: field physics at a surface (Interaction, Reflector, fresnel_coeffs)
+  - materials: named refractive-index materials (register_material, index_of) and
+    field physics at a surface (Interaction, Reflector, fresnel_coeffs)
   - core: rays, elements, and the sequential tracer (Ray, Element, trace)
+
+Wavelengths are in meters (SI). Trace one wavelength at a time; loop externally
+over a spectrum (robust under dispersion and vignetting).
 
 Implemented: flat surfaces, specular reflection, sequential tracing. The
 abstractions are the seams for transmissive Fresnel interfaces, arbitrary
@@ -31,13 +35,17 @@ from .geometry import (
 )
 from .materials import (
     Branch,
+    ConstantIndex,
     Incidence,
     Interaction,
     Reflector,
+    TabulatedIndex,
+    index_of,
     jones3_mat,
     fresnel_coeffs,
     reflect,
     refract,
+    register_material,
     sp_frame,
 )
 from .core import (
@@ -50,14 +58,15 @@ from .core import (
 )
 
 
-def mirror(normal, n, point=(0.0, 0.0, 0.0)):
-    """Flat mirror element: a Plane bound to a Reflector of index `n`."""
-    return Element(Plane(point, normal), Reflector(n))
+def mirror(normal, material="raw_gold", point=(0.0, 0.0, 0.0)):
+    """Flat mirror element: a Plane bound to a Reflector of the named `material`."""
+    return Element(Plane(point, normal), Reflector(material))
 
 
 __all__ = [
     "Plane", "Disk", "Rectangle", "Surface", "Transform", "normalize", "perp", "plane_hit",
     "Branch", "Incidence", "Interaction", "Reflector", "fresnel_coeffs",
+    "ConstantIndex", "TabulatedIndex", "register_material", "index_of",
     "reflect", "refract", "sp_frame", "jones3_mat",
     "Element", "Ray", "TraceResult", "frame_from_up", "to_2x2", "trace",
     "mirror",

@@ -4,15 +4,18 @@ import pytest
 from aktina import (
     Ray,
     fresnel_coeffs,
+    index_of,
     mirror,
     normalize,
     reflect,
     refract,
+    register_material,
     sp_frame,
     trace,
 )
 
 N_GOLD = 0.18 + 3.43j  # near 633 nm
+register_material("test_gold", N_GOLD)  # constant material for tracing tests
 
 
 # ---------- fresnel ----------
@@ -59,30 +62,53 @@ def test_refract_total_internal_reflection_returns_none():
 # ---------- tracing ----------
 
 def test_mirror_reflects_direction():
-    res = trace(Ray(direction=[1, 0, 0]), [mirror([-1, 1, 0], N_GOLD)])
+    res = trace(Ray(direction=[1, 0, 0]), [mirror([-1, 1, 0], "test_gold")])
     assert np.allclose(res.kout, (0, 1, 0))
 
 
 def test_positioned_mirrors_give_vertices_and_keep_index():
-    elems = [mirror([-1, 1, 0], N_GOLD, point=(1, 0, 0)),
-             mirror([1, -1, 0], N_GOLD, point=(1, 2, 0))]
+    elems = [mirror([-1, 1, 0], "test_gold", point=(1, 0, 0)),
+             mirror([1, -1, 0], "test_gold", point=(1, 2, 0))]
     res = trace(Ray(direction=[1, 0, 0]), elems)
     assert np.allclose(res.vertices, [(1, 0, 0), (1, 2, 0)])
     assert [r.refractive_index for r in res.rays] == [1.0, 1.0, 1.0]
 
 
 def test_two_gold_mirrors_jones_regression():
-    elems = [mirror([-1, 1, 0], N_GOLD), mirror([1, -1, 0], N_GOLD)]
+    elems = [mirror([-1, 1, 0], "test_gold"), mirror([1, -1, 0], "test_gold")]
     J = trace(Ray(direction=[1, 0, 0]), elems).jones()
     assert np.allclose(J, np.diag([-0.017898 + 0.92483j, 0.673463 + 0.686623j]),
                        atol=1e-5)
 
 
 def test_dispersive_index_changes_jones():
-    def n(w):
-        return N_GOLD + 1e-4 * (w - 633)
-
-    elems = [mirror([-1, 1, 0], n), mirror([1, -1, 0], n)]
-    j633 = trace(Ray(direction=[1, 0, 0], wavelength=633.0), elems).jones()
-    j700 = trace(Ray(direction=[1, 0, 0], wavelength=700.0), elems).jones()
+    register_material("dispersive", lambda w: N_GOLD + 1e8 * (w - 633e-9))
+    elems = [mirror([-1, 1, 0], "dispersive"), mirror([1, -1, 0], "dispersive")]
+    j633 = trace(Ray(direction=[1, 0, 0], wavelength=633e-9), elems).jones()
+    j700 = trace(Ray(direction=[1, 0, 0], wavelength=700e-9), elems).jones()
     assert not np.allclose(j633, j700)
+
+
+# ---------- materials ----------
+
+def test_raw_gold_visible_index():
+    n = index_of("raw_gold")(633e-9)
+    assert n.real == pytest.approx(0.17, abs=0.05)
+    assert n.imag == pytest.approx(3.4, abs=0.2)
+
+
+def test_raw_gold_array_wavelength():
+    n = index_of("raw_gold")(np.array([1e-6, 1e-5, 2e-5]))
+    assert n.shape == (3,)
+    assert np.all(n.imag > 0)
+    assert n.imag[2] > n.imag[0]  # k grows toward deep IR
+
+
+def test_raw_gold_out_of_range_raises():
+    with pytest.raises(ValueError):
+        index_of("raw_gold")(30e-6)
+
+
+def test_unknown_material_raises():
+    with pytest.raises(KeyError):
+        mirror([-1, 1, 0], "unobtainium")

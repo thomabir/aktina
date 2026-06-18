@@ -3,6 +3,8 @@ Materials layer: how the field transforms at a surface.
 """
 
 from abc import ABC, abstractmethod
+from collections.abc import Callable
+from importlib.resources import files
 from typing import NamedTuple
 
 import numpy as np
@@ -34,7 +36,7 @@ class Incidence(NamedTuple):
     normal: np.ndarray  # surface unit normal
     point: np.ndarray  # hit point in lab coordinates
     n1: complex = 1.0  # refractive index of the incident medium
-    wavelength: float | None = None
+    wavelength: float | None = None  # in meters (SI)
 
 
 class Branch(NamedTuple):
@@ -69,6 +71,79 @@ def jones3_mat(s, p_in, dir_out, rs, rp):
     return rs * np.outer(s, s) + rp * np.outer(p_out, p_in)
 
 
+# --- materials: refractive index as a function of wavelength (meters) ---
+#
+# A material maps wavelength in meters to a complex refractive index. Materials
+# are callable objects (not closures) built once at registration, so the trace
+# hot path only reads instance attributes. Refer to a material by its registered
+# name; register custom ones with register_material before tracing.
+
+
+class ConstantIndex:
+    """Wavelength-independent index (vacuum, air, or a user constant)."""
+
+    def __init__(self, value):
+        self.value = complex(value)
+
+    def __call__(self, wavelength):
+        if np.ndim(wavelength) == 0:
+            return self.value
+        return np.full(np.shape(wavelength), self.value)
+
+
+class TabulatedIndex:
+    """Complex index interpolated from a tabulated n, k dataset.
+
+    Interpolation is linear in log-wavelength, robust across the decade-wide span
+    of metal data. Wavelengths outside the table raise rather than extrapolate."""
+
+    def __init__(self, wavelength, n, k):
+        order = np.argsort(wavelength)
+        self.wavelength = np.asarray(wavelength, dtype=float)[order]
+        self.logwl = np.log(self.wavelength)
+        self.n = np.asarray(n, dtype=float)[order]
+        self.k = np.asarray(k, dtype=float)[order]
+
+    def __call__(self, wavelength):
+        if wavelength is None:
+            raise ValueError("tabulated index requires a wavelength (got None)")
+        wl = np.asarray(wavelength, dtype=float)
+        lo, hi = self.wavelength[0], self.wavelength[-1]
+        if np.any(wl < lo) or np.any(wl > hi):
+            raise ValueError(f"wavelength outside tabulated range [{lo:.3e}, {hi:.3e}] m")
+        lw = np.log(wl)
+        return np.interp(lw, self.logwl, self.n) + 1j * np.interp(lw, self.logwl, self.k)
+
+
+def _load_table(filename):
+    """Read a shipped `wavelength_m,n,k` table from aktina/data."""
+    with files("aktina").joinpath("data", filename).open() as f:
+        wl, n, k = np.loadtxt(f, delimiter=",", skiprows=1, unpack=True)
+    return wl, n, k
+
+
+_MATERIALS: dict[str, Callable] = {}
+
+
+def register_material(name, index):
+    """Register a material under `name`. `index` is a callable wavelength(m)->complex
+    refractive index, or a constant (wrapped as a ConstantIndex)."""
+    _MATERIALS[name] = index if callable(index) else ConstantIndex(index)
+
+
+def index_of(name):
+    """The refractive-index function registered under `name`."""
+    try:
+        return _MATERIALS[name]
+    except KeyError:
+        raise KeyError(f"unknown material {name!r}; registered: {sorted(_MATERIALS)}") from None
+
+
+register_material("vacuum", 1.0)
+register_material("air", 1.0)
+register_material("raw_gold", TabulatedIndex(*_load_table("gold_olmon2012.csv")))
+
+
 class Interaction(ABC):
     """Maps an Incidence to outgoing branches; the branch count is the kind:
     0 = the path ends (detector, beam block), 1 = one ray (mirror, refraction),
@@ -79,18 +154,18 @@ class Interaction(ABC):
 
 
 class Reflector(Interaction):
-    """Specular reflection off a material of refractive index `n` (a number, or
-    a callable of wavelength for dispersion). M = rs (s s^T) + rp (p_out p_in^T)."""
+    """Specular reflection off a registered material (referred to by name).
+    M = rs (s s^T) + rp (p_out p_in^T)."""
 
-    def __init__(self, n):
-        self.n = n
+    def __init__(self, material: str):
+        self.index = index_of(material)
 
     def interact(self, hit: Incidence) -> list[Branch]:
         dir_in, normal, n1 = hit.v_in, hit.normal, hit.n1
         alpha = np.arccos(abs(dir_in @ normal))  # angle of incidence
         dir_out = reflect(dir_in, normal)
         s, p_in = sp_frame(dir_in, normal)
-        n2 = self.n(hit.wavelength) if callable(self.n) else self.n
+        n2 = self.index(hit.wavelength)
         rs, rp, *_ = fresnel_coeffs(n1, n2, alpha)
         M = jones3_mat(s, p_in, dir_out, rs, rp)
         return [Branch(M, dir_out)]

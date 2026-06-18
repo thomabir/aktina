@@ -20,7 +20,7 @@ class Ray:
     origin: np.ndarray = field(default_factory=lambda: np.zeros(3))
     endpoint: np.ndarray | None = None
     refractive_index: complex = 1.0
-    wavelength: float | None = None
+    wavelength: float | None = None  # in meters (SI)
     operator: np.ndarray = field(default_factory=lambda: np.eye(3, dtype=complex))
 
     def __post_init__(self):
