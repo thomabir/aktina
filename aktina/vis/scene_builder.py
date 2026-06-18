@@ -7,7 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import NDArray
 from aktina.geometry import Disk, Plane, Rectangle
-from aktina.core import TraceResult, frame_from_up
+from aktina.core import TraceResult, flatten_elements, frame_from_up
 from aktina.analysis import ellipse
 from aktina.vis.geometry import (
     line_vertices, arrow_vertices, disc_vertices, quad_vertices,
@@ -94,11 +94,13 @@ def build_render_scene(traces, elements, e_in=None) -> RenderScene:
     """Build renderable geometry from trace results and the elements they hit.
 
     `traces` is a `TraceResult` or a list of them (e.g. one per wavelength).
-    `elements` is the list of `Element`s passed to `trace`. If `e_in` (a complex
-    3-vector transverse to the initial ray) is given, a polarization ellipse is
-    drawn per segment by propagating it through each ray's Jones operator."""
+    `elements` is the list passed to `trace` and may mix `Element`s and
+    `Compound`s. If `e_in` (a complex 3-vector transverse to the initial ray) is
+    given, a polarization ellipse is drawn per segment by propagating it through
+    each ray's Jones operator."""
     if isinstance(traces, TraceResult):
         traces = [traces]
+    elements = flatten_elements(elements)
     e_in = None if e_in is None else np.asarray(e_in, dtype=complex)
 
     lines = []

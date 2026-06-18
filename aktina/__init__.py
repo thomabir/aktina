@@ -13,16 +13,17 @@ Layers:
   - geometry: shapes and affine transforms (Surface, Plane, Disk, Rectangle, Transform)
   - materials: named refractive-index materials (register_material, index_of) and
     field physics at a surface (Interaction, Reflector, fresnel_coeffs)
-  - core: rays, elements, and the sequential tracer (Ray, Element, trace)
+  - core: rays, elements, compound objects, and the sequential tracer
+    (Ray, Element, Compound, trace)
   - analysis: physical observables off a Jones matrix or field (retardance,
     ellipsometric_params, stokes, ellipse)
 
 Wavelengths are in meters (SI). Trace one wavelength at a time; loop externally
 over a spectrum (robust under dispersion and vignetting).
 
-Implemented: flat surfaces, specular reflection, sequential tracing. The
-abstractions are the seams for transmissive Fresnel interfaces, arbitrary
-shapes, intersection-based tracing, compound objects, and visualization.
+Implemented: flat surfaces, specular reflection, sequential tracing, compound
+objects, and visualization. The abstractions are the seams for transmissive
+Fresnel interfaces, arbitrary shapes, and intersection-based tracing.
 """
 
 from .geometry import (
@@ -51,9 +52,11 @@ from .materials import (
     sp_frame,
 )
 from .core import (
+    Compound,
     Element,
     Ray,
     TraceResult,
+    flatten_elements,
     frame_from_up,
     to_2x2,
     trace,
@@ -79,7 +82,8 @@ __all__ = [
     "Branch", "Incidence", "Interaction", "Reflector", "fresnel_coeffs",
     "ConstantIndex", "TabulatedIndex", "register_material", "index_of",
     "reflect", "refract", "sp_frame", "jones3_mat",
-    "Element", "Ray", "TraceResult", "frame_from_up", "to_2x2", "trace",
+    "Element", "Compound", "Ray", "TraceResult", "flatten_elements",
+    "frame_from_up", "to_2x2", "trace",
     "mirror",
     "jones_singular_values", "diattenuation", "retardance", "ellipsometric_params",
     "apply_jones", "stokes", "ellipse",

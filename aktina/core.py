@@ -68,6 +68,41 @@ class Element:
 
 
 @dataclass
+class Compound:
+    """A group of elements that moves as one rigid body.
+
+    Children are `Element`s or nested `Compound`s, so the tree can describe a
+    breadboard of optical components, each component a small assembly of mirrors.
+    `transformed` pushes one affine transform to every child, rotating, scaling,
+    and translating the whole assembly together. `elements` flattens the tree
+    depth-first into the sequential list the tracer and renderer consume."""
+
+    children: list
+
+    def transformed(self, transform: Transform) -> Compound:
+        return Compound([child.transformed(transform) for child in self.children])
+
+    @property
+    def elements(self) -> list[Element]:
+        out = []
+        for child in self.children:
+            out.extend(child.elements if isinstance(child, Compound) else [child])
+        return out
+
+
+def flatten_elements(items) -> list[Element]:
+    """Expand any `Compound`s in `items` into their `Element`s, depth-first.
+
+    Accepts a list mixing `Element`s and `Compound`s, or a bare `Compound`."""
+    if isinstance(items, Compound):
+        return items.elements
+    out = []
+    for item in items:
+        out.extend(item.elements if isinstance(item, Compound) else [item])
+    return out
+
+
+@dataclass
 class TraceResult:
     rays: list[Ray]
 
@@ -102,13 +137,15 @@ class TraceResult:
 def trace(ray_or_dir, elements, wavelength=None) -> TraceResult:
     """Trace a ray sequentially through `elements`, following primary branches.
 
-    Accepts a Ray or a bare direction vector (wrapped at the origin)."""
+    `elements` may mix `Element`s and `Compound`s; compounds are flattened
+    depth-first. Accepts a Ray or a bare direction vector (wrapped at the
+    origin)."""
     if isinstance(ray_or_dir, Ray):
         ray = ray_or_dir
     else:
         ray = Ray(direction=ray_or_dir, wavelength=wavelength)
     rays = [ray]
-    for element in elements:
+    for element in flatten_elements(elements):
         ray = element.interact(ray)[0]
         rays.append(ray)
     return TraceResult(rays)

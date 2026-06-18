@@ -6,8 +6,9 @@ geometry (where it is, which way it faces), never for the physics of the
 interaction. The physics lives in the materials layer.
 
 Flat surfaces are implemented: the infinite Plane and the bounded Disk and
-Rectangle. The Surface interface and the Transform type are the extension points
-for arbitrary shapes and for compound objects that translate/rotate/scale as one.
+Rectangle. The Surface interface is the extension point for arbitrary shapes;
+the Transform type and `transformed` are what let `core.Compound` translate,
+rotate, and scale a whole assembly as one body.
 """
 
 from __future__ import annotations
