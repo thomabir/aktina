@@ -8,7 +8,7 @@ whole assembly about the x-axis, which this example demonstrates by moving and
 rolling the two-mirror compound as one body via the fluent transform shorthands.
 """
 import numpy as np
-from aktina import Compound, Element, Ray, Rectangle, Reflector, Transform, trace
+from aktina import Compound, Element, Point, Ray, Rectangle, Reflector, trace
 from aktina.vis import show
 
 
@@ -31,8 +31,9 @@ angle = np.deg2rad(35.0)
 assembly = roof_retroreflector().move_by(2, 0, 0).rotate_x(angle)
 
 # Launch from the rolled-in offset so the ray enters the tilted V; the roll fixes
-# the x-axis, so the exit direction is -x for any roll angle.
-start = Transform.rotate_x(angle).point((0.0, 0.3, 0.0))
+# the x-axis, so the exit direction is -x for any roll angle. The launch point
+# rolls itself, the same verb the assembly uses.
+start = Point(0.0, 0.3, 0.0).rotate_x(angle)
 result = trace(Ray(direction=[1, 0, 0], origin=start, wavelength=1e-6), assembly)
 print("k_in :", np.round(result.kin, 6))
 print("k_out:", np.round(result.kout, 6))

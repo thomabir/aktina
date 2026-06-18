@@ -5,6 +5,11 @@ A Surface defines the shape a ray interacts with. It is responsible only for
 geometry (where it is, which way it faces), never for the physics of the
 interaction. The physics lives in the materials layer.
 
+Vectors are typed: Point, Direction, and Normal each carry the affine law they
+transform under (the three rules `Transform` exposes), so they transform
+themselves correctly and chain the fluent verbs. They are array-compatible and
+decay to ndarray under arithmetic, keeping the numerics core in numpy.
+
 Flat surfaces are implemented: the infinite Plane and the bounded Disk and
 Rectangle. The Surface interface is the extension point for arbitrary shapes;
 the Transform type and `transformed` are what let `core.Compound` translate,
@@ -141,6 +146,103 @@ class Transformable(ABC):
         return self.transformed(Transform.scaling(factor))
 
 
+class Vec3(Transformable):
+    """A typed 3-vector that knows its own affine transform law.
+
+    `Point` translates, `Direction` ignores translation, and `Normal` uses the
+    inverse-transpose: the three are exactly `Transform`'s three apply rules given
+    names that travel with the value, so `p.rotate_x(a)` is unambiguous where a
+    bare triple is not. Array-compatible (`np.asarray` is free) and arithmetic
+    decays to plain ndarray, so the numerics core keeps speaking numpy while Ray
+    and Surface fields stay typed and gain the fluent transform verbs."""
+
+    def __init__(self, x, y=None, z=None):
+        a = np.asarray(x, dtype=float) if y is None else np.array([x, y, z], dtype=float)
+        self._a = self._condition(np.reshape(a, (3,)))
+
+    @staticmethod
+    def _condition(a):
+        return a
+
+    @abstractmethod
+    def _apply(self, transform: Transform) -> np.ndarray:
+        """The raw transformed array under this vector's affine law."""
+        ...
+
+    def transformed(self, transform: Transform) -> Vec3:
+        return type(self)(self._apply(transform))
+
+    def __array__(self, dtype=None, copy=None):
+        a = self._a
+        if dtype is not None:
+            return a.astype(dtype)
+        return a.copy() if copy else a
+
+    def __iter__(self):
+        return iter(self._a)
+
+    def __len__(self):
+        return 3
+
+    def __getitem__(self, i):
+        return self._a[i]
+
+    def __add__(self, other):
+        return self._a + np.asarray(other)
+    __radd__ = __add__
+
+    def __sub__(self, other):
+        return self._a - np.asarray(other)
+
+    def __rsub__(self, other):
+        return np.asarray(other) - self._a
+
+    def __mul__(self, other):
+        return self._a * np.asarray(other)
+    __rmul__ = __mul__
+
+    def __truediv__(self, other):
+        return self._a / np.asarray(other)
+
+    def __matmul__(self, other):
+        return self._a @ np.asarray(other)
+
+    def __rmatmul__(self, other):
+        return np.asarray(other) @ self._a
+
+    def __neg__(self):
+        return -self._a
+
+    def __repr__(self):
+        x, y, z = self._a
+        return f"{type(self).__name__}({x:g}, {y:g}, {z:g})"
+
+
+class Point(Vec3):
+    """A position; transforms by the full affine map, translation included."""
+
+    def _apply(self, transform: Transform) -> np.ndarray:
+        return transform.point(self._a)
+
+
+class Direction(Vec3):
+    """A direction; kept unit-length and invariant to translation."""
+
+    _condition = staticmethod(normalize)
+
+    def _apply(self, transform: Transform) -> np.ndarray:
+        return transform.direction(self._a)
+
+
+class Normal(Vec3):
+    """A surface normal; kept unit-length, transformed by the inverse-transpose."""
+
+    _condition = staticmethod(normalize)
+
+    def _apply(self, transform: Transform) -> np.ndarray:
+        return transform.normal(self._a)
+
+
 class Surface(Transformable):
     """A shape a ray can interact with.
 
@@ -151,7 +253,7 @@ class Surface(Transformable):
     """
 
     @abstractmethod
-    def normal_at(self, point) -> np.ndarray:
+    def normal_at(self, point) -> Normal:
         ...
 
     @abstractmethod
@@ -179,8 +281,8 @@ class Plane(Surface):
     """Infinite flat surface through `point` with the given `normal`."""
 
     def __init__(self, point=(0.0, 0.0, 0.0), normal=(0.0, 0.0, 1.0)):
-        self.point = np.asarray(point, dtype=float)
-        self.normal = normalize(normal)
+        self.point = Point(point)
+        self.normal = Normal(normal)
 
     def normal_at(self, point):
         return self.normal
@@ -196,8 +298,8 @@ class Disk(Surface):
     """Flat disk of `radius` centered at `center` with the given `normal`."""
 
     def __init__(self, center=(0.0, 0.0, 0.0), normal=(0.0, 0.0, 1.0), radius=1.0):
-        self.center = np.asarray(center, dtype=float)
-        self.normal = normalize(normal)
+        self.center = Point(center)
+        self.normal = Normal(normal)
         self.radius = float(radius)
 
     def normal_at(self, point):
@@ -221,11 +323,12 @@ class Rectangle(Surface):
     in-plane axis `u` and +/-`half_v` along `normal` x `u`."""
 
     def __init__(self, center, normal, u, half_u, half_v):
-        self.center = np.asarray(center, dtype=float)
-        self.normal = normalize(normal)
+        self.center = Point(center)
+        self.normal = Normal(normal)
+        n = np.asarray(self.normal)
         u = np.asarray(u, dtype=float)
-        self.u = normalize(u - (u @ self.normal) * self.normal)
-        self.v = np.cross(self.normal, self.u)
+        self.u = Direction(u - (u @ n) * n)
+        self.v = Direction(np.cross(n, self.u))
         self.half_u = float(half_u)
         self.half_v = float(half_v)
 

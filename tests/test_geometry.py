@@ -1,7 +1,48 @@
 import numpy as np
 import pytest
 
-from aktina import Disk, Plane, Rectangle, Transform, normalize, plane_hit
+from aktina import (
+    Direction, Disk, Normal, Plane, Point, Rectangle, Transform, normalize, plane_hit,
+)
+
+
+def test_point_rotates_itself_like_transform_point():
+    angle = np.pi / 5
+    p = Point(0.0, 0.3, 0.0).rotate_x(angle)
+    assert np.allclose(p, Transform.rotate_x(angle).point((0.0, 0.3, 0.0)))
+    assert isinstance(p, Point)
+
+
+def test_point_translates_but_direction_and_normal_do_not():
+    assert np.allclose(Point(1, 0, 0).move_by(0, 0, 5), (1, 0, 5))
+    assert np.allclose(Direction(1, 0, 0).move_by(0, 0, 5), (1, 0, 0))   # no translation
+    assert np.allclose(Normal(1, 0, 0).move_by(0, 0, 5), (1, 0, 0))
+
+
+def test_direction_and_normal_are_unit_length():
+    assert np.linalg.norm(Direction(3, 0, 4)) == pytest.approx(1.0)
+    assert np.linalg.norm(Normal(0, 6, 8)) == pytest.approx(1.0)
+
+
+def test_normal_uses_inverse_transpose_under_nonuniform_scale():
+    # a plane normal (1,1,0) under x-stretch tilts toward y, not x.
+    scaled = Normal(1, 1, 0).scale((2.0, 1.0, 1.0))
+    assert np.allclose(scaled, normalize((1.0, 2.0, 0.0)))
+
+
+def test_vec3_arithmetic_decays_to_ndarray():
+    out = Point(1, 2, 3) + 2.0 * Direction(0, 1, 0)
+    assert type(out) is np.ndarray
+    assert np.allclose(out, (1, 4, 3))
+    assert Direction(1, 0, 0) @ Normal(1, 0, 0) == pytest.approx(1.0)
+
+
+def test_surface_fields_are_typed():
+    p = Plane((0, 0, 1), (0, 0, 2))
+    assert isinstance(p.point, Point) and isinstance(p.normal, Normal)
+    assert np.linalg.norm(p.normal) == pytest.approx(1.0)
+    r = Rectangle((0, 0, 0), (0, 0, 1), u=(1, 0, 0), half_u=1.0, half_v=1.0)
+    assert isinstance(r.u, Direction) and isinstance(r.v, Direction)
 
 
 def test_rotate_axis_shorthands_match_rotation():

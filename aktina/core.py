@@ -10,24 +10,24 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .geometry import Surface, Transform, Transformable, normalize, perp
+from .geometry import Direction, Point, Surface, Transform, Transformable, normalize, perp
 from .materials import Incidence, Interaction
 
 
 @dataclass
 class Ray:
-    direction: np.ndarray
-    origin: np.ndarray = field(default_factory=lambda: np.zeros(3))
-    endpoint: np.ndarray | None = None
+    direction: Direction
+    origin: Point = field(default_factory=lambda: Point(0.0, 0.0, 0.0))
+    endpoint: Point | None = None
     refractive_index: complex = 1.0
     wavelength: float | None = None  # in meters (SI)
     operator: np.ndarray = field(default_factory=lambda: np.eye(3, dtype=complex))
 
     def __post_init__(self):
-        self.direction = normalize(self.direction)
-        self.origin = np.asarray(self.origin, dtype=float)
+        self.direction = Direction(self.direction)
+        self.origin = Point(self.origin)
         if self.endpoint is not None:
-            self.endpoint = np.asarray(self.endpoint, dtype=float)
+            self.endpoint = Point(self.endpoint)
         self.operator = np.asarray(self.operator, dtype=complex)
 
 
@@ -41,7 +41,7 @@ class Element(Transformable):
     def interact(self, ray: Ray) -> list[Ray]:
         t = self.surface.intersect(ray.origin, ray.direction)
         if t is not None:
-            ray.endpoint = ray.origin + t * ray.direction
+            ray.endpoint = Point(ray.origin + t * ray.direction)
             point = ray.endpoint
         else:
             point = ray.origin
