@@ -10,7 +10,8 @@ Conventions:
   - geometric p = v_in x s, with v_in the incident direction
 
 Layers:
-  - geometry: shapes and affine transforms (Surface, Plane, Disk, Rectangle, Transform)
+  - geometry: shapes and affine transforms (Surface, Plane, Disk, Rectangle,
+    Transform) with fluent move_by/rotate_x/scale shorthands (Transformable)
   - materials: named refractive-index materials (register_material, index_of) and
     field physics at a surface (Interaction, Reflector, fresnel_coeffs)
   - core: rays, elements, compound objects, and the sequential tracer
@@ -32,6 +33,7 @@ from .geometry import (
     Rectangle,
     Surface,
     Transform,
+    Transformable,
     normalize,
     perp,
     plane_hit,
@@ -78,7 +80,8 @@ def mirror(normal, material="raw_gold", point=(0.0, 0.0, 0.0)):
 
 
 __all__ = [
-    "Plane", "Disk", "Rectangle", "Surface", "Transform", "normalize", "perp", "plane_hit",
+    "Plane", "Disk", "Rectangle", "Surface", "Transform", "Transformable",
+    "normalize", "perp", "plane_hit",
     "Branch", "Incidence", "Interaction", "Reflector", "fresnel_coeffs",
     "ConstantIndex", "TabulatedIndex", "register_material", "index_of",
     "reflect", "refract", "sp_frame", "jones3_mat",

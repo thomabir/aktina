@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .geometry import Surface, Transform, normalize, perp
+from .geometry import Surface, Transform, Transformable, normalize, perp
 from .materials import Incidence, Interaction
 
 
@@ -32,7 +32,7 @@ class Ray:
 
 
 @dataclass
-class Element:
+class Element(Transformable):
     """A surface bound to an interaction. The unit a ray hits."""
 
     surface: Surface
@@ -68,7 +68,7 @@ class Element:
 
 
 @dataclass
-class Compound:
+class Compound(Transformable):
     """A group of elements that moves as one rigid body.
 
     Children are `Element`s or nested `Compound`s, so the tree can describe a

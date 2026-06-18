@@ -4,6 +4,27 @@ import pytest
 from aktina import Disk, Plane, Rectangle, Transform, normalize, plane_hit
 
 
+def test_rotate_axis_shorthands_match_rotation():
+    a = np.pi / 3
+    assert np.allclose(Transform.rotate_x(a).matrix, Transform.rotation((1, 0, 0), a).matrix)
+    assert np.allclose(Transform.rotate_y(a).matrix, Transform.rotation((0, 1, 0), a).matrix)
+    assert np.allclose(Transform.rotate_z(a).matrix, Transform.rotation((0, 0, 1), a).matrix)
+
+
+def test_surface_move_by_accepts_scalars_or_vector():
+    by_scalars = Plane((0, 0, 0), (0, 0, 1)).move_by(1, 2, 3)
+    by_vector = Plane((0, 0, 0), (0, 0, 1)).move_by((1, 2, 3))
+    assert np.allclose(by_scalars.point, (1, 2, 3))
+    assert np.allclose(by_vector.point, (1, 2, 3))
+
+
+def test_surface_fluent_transforms_chain():
+    d = Disk((0, 0, 0), (0, 0, 1), radius=1.0).scale(2.0).move_by(0, 0, 5).rotate_x(np.pi / 2)
+    assert d.radius == pytest.approx(2.0)
+    assert np.allclose(d.normal, (0, -1, 0))
+    assert np.allclose(d.center, (0, -5, 0))
+
+
 def test_transform_rotation_maps_normal():
     T = Transform.rotation((1, 0, 0), np.pi / 2)
     assert np.allclose(T.normal((0, 0, 1)), (0, -1, 0))

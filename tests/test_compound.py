@@ -28,6 +28,14 @@ def test_transformed_moves_every_child_as_one():
     assert np.allclose(comp.elements[0].surface.point, (0, 0, 0))  # original intact
 
 
+def test_fluent_shorthands_transform_whole_compound():
+    comp = Compound([mirror((0, 0, 1), point=(0, 0, 0)),
+                     mirror((0, 0, 1), point=(1, 0, 0))])
+    moved = comp.move_by(0, 0, 5).rotate_z(np.pi / 2)
+    assert np.allclose(moved.elements[0].surface.point, (0, 0, 5))
+    assert np.allclose(moved.elements[1].surface.point, (0, 1, 5))  # (1,0,0) -> (0,1,0)
+
+
 def test_transform_reaches_through_nesting():
     inner = Compound([mirror((0, 0, 1), point=(0, 0, 0))])
     outer = Compound([inner]).transformed(Transform.translation((0, 0, 2)))
