@@ -52,6 +52,23 @@ def test_rotate_axis_shorthands_match_rotation():
     assert np.allclose(Transform.rotate_z(a).matrix, Transform.rotation((0, 0, 1), a).matrix)
 
 
+def test_rotate_defaults_to_origin_pivot():
+    p = Point(2, 0, 0).rotate_z(np.pi / 2)
+    assert np.allclose(p, (0, 2, 0))   # swung around the origin, not held in place
+
+
+def test_rotate_about_pivot_keeps_pivot_fixed():
+    pivot = (2.0, 0.0, 0.0)
+    assert np.allclose(Point(*pivot).rotate_z(1.1, about=pivot), pivot)
+
+
+def test_rotate_about_pivot_is_translate_rotate_untranslate():
+    a, pivot = np.pi / 3, np.array([1.0, 2.0, 3.0])
+    got = Point(4, 0, 0).rotate_x(a, about=pivot)
+    expected = Transform.rotate_x(a).point(np.asarray(Point(4, 0, 0)) - pivot) + pivot
+    assert np.allclose(got, expected)
+
+
 def test_surface_move_by_accepts_scalars_or_vector():
     by_scalars = Plane((0, 0, 0), (0, 0, 1)).move_by(1, 2, 3)
     by_vector = Plane((0, 0, 0), (0, 0, 1)).move_by((1, 2, 3))

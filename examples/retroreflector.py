@@ -25,10 +25,11 @@ def roof_retroreflector():
     return Compound([a, b])
 
 
-# Place the roof at x=2 and roll it about the optical (x) axis, all as one body.
-# The fluent shorthands transform the whole compound; the chain reads as actions.
+# The roof is authored with its ridge through the origin, so rolling it about the
+# optical (x) axis is a plain origin rotation; then move_by places it at x=2. This
+# is the idiom: orient at the origin first, position second.
 angle = np.deg2rad(35.0)
-assembly = roof_retroreflector().move_by(2, 0, 0).rotate_x(angle)
+assembly = roof_retroreflector().rotate_x(angle).move_by(2, 0, 0)
 
 # Launch from the rolled-in offset so the ray enters the tilted V; the roll fixes
 # the x-axis, so the exit direction is -x for any roll angle. The launch point

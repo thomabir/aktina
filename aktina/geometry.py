@@ -55,30 +55,37 @@ class Transform:
         return cls(m)
 
     @classmethod
-    def rotation(cls, axis, angle):
-        """Right-handed rotation by `angle` [rad] about `axis` (Rodrigues)."""
+    def rotation(cls, axis, angle, about=None):
+        """Right-handed rotation by `angle` [rad] about `axis` (Rodrigues).
+
+        Rotates about a line through the lab origin by default. Pass `about=<point>`
+        to pivot about that point instead (translate-rotate-untranslate)."""
         a = normalize(axis)
         c, s = np.cos(angle), np.sin(angle)
         K = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
         R = np.eye(3) + s * K + (1 - c) * (K @ K)
         m = np.eye(4)
         m[:3, :3] = R
-        return cls(m)
+        rot = cls(m)
+        if about is None:
+            return rot
+        p = np.asarray(about, dtype=float)
+        return cls.translation(-p).then(rot).then(cls.translation(p))
 
     @classmethod
-    def rotate_x(cls, angle):
-        """Rotation by `angle` [rad] about the x-axis."""
-        return cls.rotation((1.0, 0.0, 0.0), angle)
+    def rotate_x(cls, angle, about=None):
+        """Rotation by `angle` [rad] about the x-axis (through `about` or the origin)."""
+        return cls.rotation((1.0, 0.0, 0.0), angle, about=about)
 
     @classmethod
-    def rotate_y(cls, angle):
-        """Rotation by `angle` [rad] about the y-axis."""
-        return cls.rotation((0.0, 1.0, 0.0), angle)
+    def rotate_y(cls, angle, about=None):
+        """Rotation by `angle` [rad] about the y-axis (through `about` or the origin)."""
+        return cls.rotation((0.0, 1.0, 0.0), angle, about=about)
 
     @classmethod
-    def rotate_z(cls, angle):
-        """Rotation by `angle` [rad] about the z-axis."""
-        return cls.rotation((0.0, 0.0, 1.0), angle)
+    def rotate_z(cls, angle, about=None):
+        """Rotation by `angle` [rad] about the z-axis (through `about` or the origin)."""
+        return cls.rotation((0.0, 0.0, 1.0), angle, about=about)
 
     @classmethod
     def scaling(cls, s):
@@ -115,26 +122,31 @@ class Transformable(ABC):
     Mixed into `Surface`, `core.Element`, and `core.Compound`. Subclasses supply
     `transformed`; the shorthands build the matching `Transform` and return a new
     transformed copy, so calls read as actions and chain:
-    `roof.move_by(2, 0, 0).rotate_x(angle)`. Angles are in radians, consistent
-    with `Transform`. Declaring `transformed` abstract here means any inheritor
-    that omits it fails at class definition, not at the first shorthand call."""
+    `roof.rotate_x(angle).move_by(2, 0, 0)`. Angles are in radians, consistent
+    with `Transform`.
+
+    Rotations are about the lab origin by default; pass `about=<point>` to pivot
+    about another point. The idiom is to author an object at the origin, orient it
+    there (where origin-rotation is center-rotation), then `move_by` to place it.
+    Declaring `transformed` abstract here means any inheritor that omits it fails
+    at class definition, not at the first shorthand call."""
 
     @abstractmethod
     def transformed(self, transform: Transform) -> "Transformable":
         """Return a copy of this object moved by `transform`."""
         ...
 
-    def rotate(self, axis, angle):
-        return self.transformed(Transform.rotation(axis, angle))
+    def rotate(self, axis, angle, about=None):
+        return self.transformed(Transform.rotation(axis, angle, about=about))
 
-    def rotate_x(self, angle):
-        return self.transformed(Transform.rotate_x(angle))
+    def rotate_x(self, angle, about=None):
+        return self.transformed(Transform.rotate_x(angle, about=about))
 
-    def rotate_y(self, angle):
-        return self.transformed(Transform.rotate_y(angle))
+    def rotate_y(self, angle, about=None):
+        return self.transformed(Transform.rotate_y(angle, about=about))
 
-    def rotate_z(self, angle):
-        return self.transformed(Transform.rotate_z(angle))
+    def rotate_z(self, angle, about=None):
+        return self.transformed(Transform.rotate_z(angle, about=about))
 
     def move_by(self, dx, dy=None, dz=None):
         """Translate by a 3-vector `move_by(v)` or three scalars `move_by(x, y, z)`."""
