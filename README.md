@@ -11,6 +11,7 @@ at the ends, in frames you choose.
 - `geometry`: shapes and affine transforms (`Surface`, `Plane`, `Disk`, `Rectangle`, `Transform`)
 - `materials`: named refractive-index materials (`register_material`, `index_of`) and field physics at a surface (`Interaction`, `Reflector`, `fresnel_coeffs`)
 - `core`: rays, elements, and the sequential tracer (`Ray`, `Element`, `trace`)
+- `vis`: interactive 3D viewer of a trace (`build_render_scene`, `show`)
 
 Wavelengths are in meters (SI). Materials are referred to by name; `"raw_gold"`
 ships built in (Olmon 2012 evaporated gold, 0.3-25 um). Register your own with
@@ -48,6 +49,16 @@ from aktina import register_material
 
 register_material("bk7", lambda wl: 1.5168)  # constant; or any callable of wl [m]
 ```
+
+## Visualization
+
+```sh
+python examples/demo.py
+```
+
+`show(result, elements, e_in=...)` opens an interactive viewer (WASD + mouse to fly,
+Esc to quit). Pass a transverse complex `e_in` to draw the propagated polarization
+ellipse along the path; `None` shows ray paths and mirrors only.
 
 ## Tests
 
