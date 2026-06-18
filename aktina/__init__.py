@@ -14,6 +14,8 @@ Layers:
   - materials: named refractive-index materials (register_material, index_of) and
     field physics at a surface (Interaction, Reflector, fresnel_coeffs)
   - core: rays, elements, and the sequential tracer (Ray, Element, trace)
+  - analysis: physical observables off a Jones matrix or field (retardance,
+    ellipsometric_params, stokes, ellipse)
 
 Wavelengths are in meters (SI). Trace one wavelength at a time; loop externally
 over a spectrum (robust under dispersion and vignetting).
@@ -56,6 +58,15 @@ from .core import (
     to_2x2,
     trace,
 )
+from .analysis import (
+    apply_jones,
+    diattenuation,
+    ellipse,
+    ellipsometric_params,
+    jones_singular_values,
+    retardance,
+    stokes,
+)
 
 
 def mirror(normal, material="raw_gold", point=(0.0, 0.0, 0.0)):
@@ -70,4 +81,6 @@ __all__ = [
     "reflect", "refract", "sp_frame", "jones3_mat",
     "Element", "Ray", "TraceResult", "frame_from_up", "to_2x2", "trace",
     "mirror",
+    "jones_singular_values", "diattenuation", "retardance", "ellipsometric_params",
+    "apply_jones", "stokes", "ellipse",
 ]
