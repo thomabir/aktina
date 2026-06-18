@@ -5,6 +5,7 @@ from aktina import (
     Ray,
     fresnel_coeffs,
     index_of,
+    jones_singular_values,
     mirror,
     normalize,
     reflect,
@@ -112,3 +113,31 @@ def test_raw_gold_out_of_range_raises():
 def test_unknown_material_raises():
     with pytest.raises(KeyError):
         mirror([-1, 1, 0], "unobtainium")
+
+
+# ---------- end-to-end raytrace through real materials ----------
+# A single reflection's Jones singular values are sorted(|rs|, |rp|), so the full
+# trace can be checked against the Fresnel coefficients at the 45 deg incidence
+# that mirror([-1, 1, 0]) imposes on a ray along +x.
+
+def test_raytrace_custom_material_matches_fresnel():
+    n2 = 0.95 + 2.5j
+    register_material("test_metal", n2)
+    res = trace(Ray(direction=[1, 0, 0]), [mirror([-1, 1, 0], "test_metal")])
+    rs, rp, *_ = fresnel_coeffs(1.0, n2, np.radians(45))
+    assert jones_singular_values(res.jones()) == pytest.approx(sorted((abs(rs), abs(rp))))
+
+
+def test_raytrace_raw_gold_matches_fresnel():
+    wl = 633e-9
+    res = trace(Ray(direction=[1, 0, 0], wavelength=wl), [mirror([-1, 1, 0], "raw_gold")])
+    n2 = index_of("raw_gold")(wl)
+    rs, rp, *_ = fresnel_coeffs(1.0, n2, np.radians(45))
+    assert jones_singular_values(res.jones()) == pytest.approx(sorted((abs(rs), abs(rp))))
+
+
+def test_raytrace_raw_gold_more_reflective_in_ir():
+    elems = [mirror([-1, 1, 0], "raw_gold")]
+    green = trace(Ray(direction=[1, 0, 0], wavelength=532e-9), elems).jones()
+    ir = trace(Ray(direction=[1, 0, 0], wavelength=10e-6), elems).jones()
+    assert max(jones_singular_values(ir)) > max(jones_singular_values(green))
