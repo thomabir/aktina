@@ -19,17 +19,18 @@ from aktina import (
 N_GOLD = 0.18 + 3.43j  # near 633 nm
 register_material("test_gold", N_GOLD)  # constant material for tracing tests
 
-# Canonical +z-facing mirror tilted -45 deg about y: its normal is (-1,0,1)/sqrt2,
-# folding a +z beam to +x at 45 deg incidence.
-FOLD = (0.0, -np.pi / 4, 0.0)
+# Canonical +z-facing mirror rotated 135 deg about y: its normal (1,0,-1)/sqrt2
+# faces the incoming +z beam (front side) and folds it to +x at 45 deg incidence.
+FOLD = (0.0, 3 * np.pi / 4, 0.0)
 
 
 def z_mirrors(material):
-    """Two parallel fold mirrors: +z -> +x at (0,0,1), then +x -> +z at (2,0,1).
+    """Two fold mirrors: +z -> +x at (0,0,1), then +x -> +z at (2,0,1), each facing
+    the beam it receives.
 
     The +z beam from the origin travels 1 to the first and 2 to the second."""
     return [mirror(FOLD, material, center=(0, 0, 1)),
-            mirror(FOLD, material, center=(2, 0, 1))]
+            mirror((0.0, -np.pi / 4, 0.0), material, center=(2, 0, 1))]
 
 
 # ---------- fresnel ----------
@@ -161,6 +162,33 @@ def test_trace_without_detector_reports_none():
     res = trace(Ray(direction=[0, 0, 1]), [mirror(FOLD, "test_gold")])
     assert res.shear is None
     assert res.pointing is None
+
+
+# ---------- front/back faces ----------
+
+def test_reflector_back_face_blocks_beam():
+    # mirror facing +z (normal +z); a +z beam reaches its back -> opaque substrate.
+    back = mirror((0.0, 0.0, 0.0), "test_gold", center=(0, 0, 1))
+    res = trace(Ray(direction=[0, 0, 1]), [back])
+    assert len(res.rays) == 1                 # blocked: no reflected ray spawned
+    assert np.allclose(res.kout, (0, 0, 1))   # direction unchanged, not reflected
+
+
+def test_reflector_front_face_reflects():
+    # same mirror flipped to face the beam (normal -z) reflects it straight back.
+    front = mirror((0.0, np.pi, 0.0), "test_gold", center=(0, 0, 1))
+    res = trace(Ray(direction=[0, 0, 1]), [front])
+    assert len(res.rays) == 2
+    assert np.allclose(res.kout, (0, 0, -1))
+
+
+def test_refract_is_independent_of_stored_normal_side():
+    # the normal only orients the interface; refract faces it into the ray, so a
+    # flipped normal (back side) gives the same bent ray for the same n1 -> n2.
+    v = normalize([1.0, -1.0, 0.0])
+    front = refract(v, np.array([0.0, 1.0, 0.0]), 1.0, 1.5)
+    back = refract(v, np.array([0.0, -1.0, 0.0]), 1.0, 1.5)
+    assert np.allclose(front, back)
 
 
 # ---------- materials ----------

@@ -164,14 +164,21 @@ class Absorber(Interaction):
 
 class Reflector(Interaction):
     """Specular reflection off a registered material (referred to by name).
-    M = rs (s s^T) + rp (p_out p_in^T)."""
+    M = rs (s s^T) + rp (p_out p_in^T).
+
+    One-sided: it reflects only on the front (the side its normal faces, where the
+    incident ray opposes the normal). A ray reaching the back hits opaque substrate,
+    so it returns no branch and the path ends there, like a beam block."""
 
     def __init__(self, material: str):
         self.index = index_of(material)
 
     def interact(self, hit: Incidence) -> list[Branch]:
         dir_in, normal, n1 = hit.v_in, hit.normal, hit.n1
-        alpha = np.arccos(abs(dir_in @ normal))  # angle of incidence
+        cos_inc = dir_in @ normal
+        if cos_inc > 0:  # back side (normal points downstream): opaque substrate, no reflection
+            return []
+        alpha = np.arccos(-cos_inc)  # angle of incidence
         dir_out = reflect(dir_in, normal)
         s, p_in = sp_frame(dir_in, normal)
         n2 = self.index(hit.wavelength)

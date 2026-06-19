@@ -10,8 +10,8 @@ from aktina.vis.scene_builder import RenderScene
 
 def two_mirror_trace():
     elements = [
-        mirror(angles=(np.pi / 4, 0.0, 0.0), center=(0.0, 0.0, 2.0)),
-        mirror(angles=(np.pi / 4, 0.0, 0.0), center=(0.0, 2.0, 2.0)),
+        mirror(angles=(-3 * np.pi / 4, 0.0, 0.0), center=(0.0, 0.0, 2.0)),  # +z -> +y
+        mirror(angles=(np.pi / 4, 0.0, 0.0), center=(0.0, 2.0, 2.0)),       # +y -> +z
     ]
     result = trace(Ray(direction=[0, 0, 1], wavelength=1e-6), elements)
     return result, elements
