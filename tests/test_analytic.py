@@ -5,10 +5,11 @@ Every assertion compares a traced Jones matrix against Fresnel coefficients
 computed independently in-test, so passing means the polarization physics
 reproduces the analytical solution, not a stored regression.
 
-Geometry: incident [1, 0, 0] reflects off a flat gold mirror whose normal
-[-cos a, sin a, 0] sets the angle of incidence to a, with the plane of incidence
-in x-y and s along z. With in_up = out_up = normal, the projected Jones is exactly
-diag(rs, rp) in the s/p frame (see core.frame_from_up).
+Geometry: incident [0, 0, 1] reflects off a flat gold mirror, the canonical
++z-facing mirror tilted by `a` about y, so its normal is [sin a, 0, cos a] and
+the angle of incidence is `a`. The plane of incidence is x-z and s lies along y.
+With in_up = out_up = normal, the projected Jones is exactly diag(rs, rp) in the
+s/p frame (see core.frame_from_up).
 """
 
 import numpy as np
@@ -35,8 +36,8 @@ def gold_reflection(alpha):
 
     Returns (J_sp, rs, rp): the s/p-frame Jones matrix and the analytic Fresnel
     reflection coefficients at this angle."""
-    normal = np.array([-np.cos(alpha), np.sin(alpha), 0.0])
-    res = trace(Ray(direction=[1.0, 0.0, 0.0]), [mirror(normal, "test_gold")])
+    res = trace(Ray(direction=[0.0, 0.0, 1.0]), [mirror((0.0, alpha, 0.0), "test_gold")])
+    normal = np.array([np.sin(alpha), 0.0, np.cos(alpha)])
     J = res.jones(in_up=normal, out_up=normal)
     rs, rp, *_ = fresnel_coeffs(1.0, N_GOLD, alpha)
     return J, rs, rp

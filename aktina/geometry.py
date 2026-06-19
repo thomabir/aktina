@@ -88,6 +88,19 @@ class Transform:
         return cls.rotation((0.0, 0.0, 1.0), angle, about=about)
 
     @classmethod
+    def orientation(cls, angles, about=None):
+        """Orientation from intrinsic Euler angles `(rotx, roty, rotz)` [rad].
+
+        Applied in X->Y->Z order about the body's own axes, i.e. the fixed-frame
+        matrix `Rx @ Ry @ Rz`. Pivots about the lab origin, or `about=<point>`."""
+        ax, ay, az = (float(a) for a in angles)
+        rot = cls.rotate_z(az).then(cls.rotate_y(ay)).then(cls.rotate_x(ax))
+        if about is None:
+            return rot
+        p = np.asarray(about, dtype=float)
+        return cls.translation(-p).then(rot).then(cls.translation(p))
+
+    @classmethod
     def scaling(cls, s):
         """Uniform scalar or per-axis (3-vector) scaling."""
         diag = np.broadcast_to(np.asarray(s, dtype=float), (3,))
@@ -364,11 +377,19 @@ def plane_hit(origin, direction, point, normal):
 
 
 class Plane(Surface):
-    """Infinite flat surface through `point` with the given `normal`."""
+    """Infinite flat surface through `point`, facing +z in its default frame.
 
-    def __init__(self, point=(0.0, 0.0, 0.0), normal=(0.0, 0.0, 1.0)):
+    `angles=(rotx, roty, rotz)` [rad] orient it by intrinsic X->Y->Z rotations
+    (`Transform.orientation`). It carries the full frame (u = +x, v = +y, normal =
+    +z, all rotated by `angles`), so `tip`/`tilt`/`roll` act about the same axes a
+    `Rectangle` of the same orientation would."""
+
+    def __init__(self, point=(0.0, 0.0, 0.0), angles=(0.0, 0.0, 0.0)):
+        R = Transform.orientation(angles)
         self.point = Point(point)
-        self.normal = Normal(normal)
+        self.u = Direction(R.direction((1.0, 0.0, 0.0)))
+        self.v = Direction(R.direction((0.0, 1.0, 0.0)))
+        self.normal = Normal(R.direction((0.0, 0.0, 1.0)))
 
     def normal_at(self, point):
         return self.normal
@@ -377,15 +398,26 @@ class Plane(Surface):
         return plane_hit(origin, direction, self.point, self.normal)
 
     def transformed(self, transform: Transform) -> Plane:
-        return Plane(transform.point(self.point), transform.normal(self.normal))
+        new = Plane.__new__(Plane)
+        new.point = Point(transform.point(self.point))
+        new.u = Direction(transform.direction(self.u))
+        new.v = Direction(transform.direction(self.v))
+        new.normal = Normal(np.cross(new.u, new.v))
+        return new
 
 
 class Disk(Surface):
-    """Flat disk of `radius` centered at `center` with the given `normal`."""
+    """Flat disk of `radius` centered at `center`, facing +z in its default frame.
 
-    def __init__(self, center=(0.0, 0.0, 0.0), normal=(0.0, 0.0, 1.0), radius=1.0):
+    `angles=(rotx, roty, rotz)` [rad] orient it (see `Transform.orientation`); it
+    carries the full frame (u, v, normal) so `tip`/`tilt`/`roll` are well-defined."""
+
+    def __init__(self, center=(0.0, 0.0, 0.0), angles=(0.0, 0.0, 0.0), radius=1.0):
+        R = Transform.orientation(angles)
         self.center = Point(center)
-        self.normal = Normal(normal)
+        self.u = Direction(R.direction((1.0, 0.0, 0.0)))
+        self.v = Direction(R.direction((0.0, 1.0, 0.0)))
+        self.normal = Normal(R.direction((0.0, 0.0, 1.0)))
         self.radius = float(radius)
 
     def normal_at(self, point):
@@ -399,22 +431,31 @@ class Disk(Surface):
         return t if np.linalg.norm(hit - self.center) <= self.radius else None
 
     def transformed(self, transform: Transform) -> Disk:
-        axis = transform.direction(perp(self.normal))
-        return Disk(transform.point(self.center), transform.normal(self.normal),
-                    self.radius * float(np.linalg.norm(axis)))
+        u_t = transform.direction(self.u)
+        new = Disk.__new__(Disk)
+        new.center = Point(transform.point(self.center))
+        new.u = Direction(u_t)
+        new.v = Direction(transform.direction(self.v))
+        new.normal = Normal(np.cross(new.u, new.v))
+        new.radius = self.radius * float(np.linalg.norm(u_t))
+        return new
 
 
 class Rectangle(Surface):
-    """Flat rectangle centered at `center`, spanning +/-`half_u` along the
-    in-plane axis `u` and +/-`half_v` along `normal` x `u`."""
+    """Flat rectangle centered at `center`, facing +z in its default frame.
 
-    def __init__(self, center, normal, u, half_u, half_v):
+    In that frame the in-plane axes are u = +x (sideways) and v = +y (up), and the
+    rectangle spans +/-`half_u` along u and +/-`half_v` along v. `angles=(rotx,
+    roty, rotz)` [rad] orient the whole frame by intrinsic X->Y->Z rotations
+    (`Transform.orientation`), so normal = R z, u = R x, v = R y."""
+
+    def __init__(self, center=(0.0, 0.0, 0.0), angles=(0.0, 0.0, 0.0),
+                 half_u=1.0, half_v=1.0):
+        R = Transform.orientation(angles)
         self.center = Point(center)
-        self.normal = Normal(normal)
-        n = np.asarray(self.normal)
-        u = np.asarray(u, dtype=float)
-        self.u = Direction(u - (u @ n) * n)
-        self.v = Direction(np.cross(n, self.u))
+        self.u = Direction(R.direction((1.0, 0.0, 0.0)))
+        self.v = Direction(R.direction((0.0, 1.0, 0.0)))
+        self.normal = Normal(R.direction((0.0, 0.0, 1.0)))
         self.half_u = float(half_u)
         self.half_v = float(half_v)
 
@@ -433,6 +474,11 @@ class Rectangle(Surface):
     def transformed(self, transform: Transform) -> Rectangle:
         u_t = transform.direction(self.u)
         v_t = transform.direction(self.v)
-        return Rectangle(transform.point(self.center), transform.normal(self.normal),
-                         u_t, self.half_u * np.linalg.norm(u_t),
-                         self.half_v * np.linalg.norm(v_t))
+        new = Rectangle.__new__(Rectangle)
+        new.center = Point(transform.point(self.center))
+        new.u = Direction(u_t)
+        new.v = Direction(v_t)
+        new.normal = Normal(np.cross(u_t, v_t))
+        new.half_u = self.half_u * float(np.linalg.norm(u_t))
+        new.half_v = self.half_v * float(np.linalg.norm(v_t))
+        return new

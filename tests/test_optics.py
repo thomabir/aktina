@@ -19,6 +19,18 @@ from aktina import (
 N_GOLD = 0.18 + 3.43j  # near 633 nm
 register_material("test_gold", N_GOLD)  # constant material for tracing tests
 
+# Canonical +z-facing mirror tilted -45 deg about y: its normal is (-1,0,1)/sqrt2,
+# folding a +z beam to +x at 45 deg incidence.
+FOLD = (0.0, -np.pi / 4, 0.0)
+
+
+def z_mirrors(material):
+    """Two parallel fold mirrors: +z -> +x at (0,0,1), then +x -> +z at (2,0,1).
+
+    The +z beam from the origin travels 1 to the first and 2 to the second."""
+    return [mirror(FOLD, material, center=(0, 0, 1)),
+            mirror(FOLD, material, center=(2, 0, 1))]
+
 
 # ---------- fresnel ----------
 
@@ -64,45 +76,36 @@ def test_refract_total_internal_reflection_returns_none():
 # ---------- tracing ----------
 
 def test_mirror_reflects_direction():
-    res = trace(Ray(direction=[1, 0, 0]), [mirror([-1, 1, 0], "test_gold")])
-    assert np.allclose(res.kout, (0, 1, 0))
+    res = trace(Ray(direction=[0, 0, 1]), [mirror(FOLD, "test_gold")])
+    assert np.allclose(res.kout, (1, 0, 0))
 
 
 def test_positioned_mirrors_give_vertices_and_keep_index():
-    elems = [mirror([-1, 1, 0], "test_gold", point=(1, 0, 0)),
-             mirror([1, -1, 0], "test_gold", point=(1, 2, 0))]
-    res = trace(Ray(direction=[1, 0, 0]), elems)
-    assert np.allclose(res.vertices, [(1, 0, 0), (1, 2, 0)])
+    res = trace(Ray(direction=[0, 0, 1]), z_mirrors("test_gold"))
+    assert np.allclose(res.vertices, [(0, 0, 1), (2, 0, 1)])
     assert [r.refractive_index for r in res.rays] == [1.0, 1.0, 1.0]
 
 
 def test_two_gold_mirrors_jones_regression():
-    elems = [mirror([-1, 1, 0], "test_gold"), mirror([1, -1, 0], "test_gold")]
-    J = trace(Ray(direction=[1, 0, 0]), elems).jones()
+    J = trace(Ray(direction=[0, 0, 1]), z_mirrors("test_gold")).jones()
     assert np.allclose(J, np.diag([-0.017898 + 0.92483j, 0.673463 + 0.686623j]),
                        atol=1e-5)
 
 
 def test_opd_sums_segment_lengths():
-    elems = [mirror([-1, 1, 0], "test_gold", point=(1, 0, 0)),
-             mirror([1, -1, 0], "test_gold", point=(1, 2, 0))]
-    res = trace(Ray(direction=[1, 0, 0]), elems)
+    res = trace(Ray(direction=[0, 0, 1]), z_mirrors("test_gold"))
     assert res.opd == pytest.approx(3.0)  # segments of length 1 and 2 in n=1
 
 
 def test_phase_follows_opd_and_wavelength():
     wl = 633e-9
-    elems = [mirror([-1, 1, 0], "test_gold", point=(1, 0, 0)),
-             mirror([1, -1, 0], "test_gold", point=(1, 2, 0))]
-    res = trace(Ray(direction=[1, 0, 0], wavelength=wl), elems)
+    res = trace(Ray(direction=[0, 0, 1], wavelength=wl), z_mirrors("test_gold"))
     assert res.phase == pytest.approx(2 * np.pi * 3.0 / wl)
 
 
 def test_propagation_phase_is_global_factor_on_jones():
     wl = 633e-9
-    elems = [mirror([-1, 1, 0], "test_gold", point=(1, 0, 0)),
-             mirror([1, -1, 0], "test_gold", point=(1, 2, 0))]
-    res = trace(Ray(direction=[1, 0, 0], wavelength=wl), elems)
+    res = trace(Ray(direction=[0, 0, 1], wavelength=wl), z_mirrors("test_gold"))
     bare = res.jones(propagation_phase=False)
     phased = res.jones(propagation_phase=True)
     assert np.allclose(phased, bare * np.exp(1j * 2 * np.pi * 3.0 / wl))
@@ -111,52 +114,51 @@ def test_propagation_phase_is_global_factor_on_jones():
 
 def test_dispersive_index_changes_jones():
     register_material("dispersive", lambda w: N_GOLD + 1e8 * (w - 633e-9))
-    elems = [mirror([-1, 1, 0], "dispersive"), mirror([1, -1, 0], "dispersive")]
-    j633 = trace(Ray(direction=[1, 0, 0], wavelength=633e-9), elems).jones()
-    j700 = trace(Ray(direction=[1, 0, 0], wavelength=700e-9), elems).jones()
+    j633 = trace(Ray(direction=[0, 0, 1], wavelength=633e-9), z_mirrors("dispersive")).jones()
+    j700 = trace(Ray(direction=[0, 0, 1], wavelength=700e-9), z_mirrors("dispersive")).jones()
     assert not np.allclose(j633, j700)
 
 
 # ---------- detector ----------
 
 def test_detector_terminates_path_at_hit():
-    det = detector(center=(2, 0, 0), normal=(1, 0, 0))
-    res = trace(Ray(direction=[1, 0, 0]), [det])
+    det = detector(center=(0, 0, 2))
+    res = trace(Ray(direction=[0, 0, 1]), [det])
     assert len(res.rays) == 1                          # no outgoing ray spawned
-    assert np.allclose(res.rays[-1].endpoint, (2, 0, 0))  # hit lands on detector
+    assert np.allclose(res.rays[-1].endpoint, (0, 0, 2))  # hit lands on detector
     assert res.detector is det
 
 
 def test_detector_head_on_has_zero_shear_and_pointing():
-    det = detector(center=(2, 0, 0), normal=(1, 0, 0))
-    res = trace(Ray(direction=[1, 0, 0]), [det])
+    det = detector(center=(0, 0, 2))
+    res = trace(Ray(direction=[0, 0, 1]), [det])
     assert np.allclose(res.shear, (0, 0))
     assert np.allclose(res.pointing, (0, 0))
 
 
 def test_detector_shear_is_offset_in_local_axes():
-    # detector in the z=2 plane, local u=+x, v=+y; ray parallel to z, offset in x,y
-    det = detector(center=(0, 0, 2), normal=(0, 0, 1), up=(0, 1, 0))
+    # detector in the z=2 plane facing +z, local u=+x, v=+y; ray along z, offset in x,y
+    det = detector(center=(0, 0, 2))
     res = trace(Ray(direction=[0, 0, 1], origin=(0.3, -0.4, 0)), [det])
     assert np.allclose(res.shear, (0.3, -0.4))
     assert np.allclose(res.pointing, (0, 0))
 
 
 def test_detector_pointing_reads_tilt_toward_up():
-    det = detector(center=(0, 0, 2), normal=(0, 0, 1), up=(0, 1, 0))
+    det = detector(center=(0, 0, 2))
     d = normalize([0, np.sin(0.1), np.cos(0.1)])  # tilted up (toward +v) by 0.1 rad
     res = trace(Ray(direction=d), [det])
     assert np.allclose(res.pointing, (0, 0.1))
 
 
 def test_detector_frame_follows_transform():
-    det = detector(center=(0, 0, 0), normal=(0, 0, 1)).move_by(0, 0, 2)
+    det = detector(center=(0, 0, 0)).move_by(0, 0, 2)
     res = trace(Ray(direction=[0, 0, 1], origin=(0.3, -0.4, 0)), [det])
     assert np.allclose(res.shear, (0.3, -0.4))
 
 
 def test_trace_without_detector_reports_none():
-    res = trace(Ray(direction=[1, 0, 0]), [mirror([-1, 1, 0], "test_gold")])
+    res = trace(Ray(direction=[0, 0, 1]), [mirror(FOLD, "test_gold")])
     assert res.shear is None
     assert res.pointing is None
 
@@ -183,32 +185,32 @@ def test_raw_gold_out_of_range_raises():
 
 def test_unknown_material_raises():
     with pytest.raises(KeyError):
-        mirror([-1, 1, 0], "unobtainium")
+        mirror(FOLD, "unobtainium")
 
 
 # ---------- end-to-end raytrace through real materials ----------
 # A single reflection's Jones singular values are sorted(|rs|, |rp|), so the full
 # trace can be checked against the Fresnel coefficients at the 45 deg incidence
-# that mirror([-1, 1, 0]) imposes on a ray along +x.
+# that FOLD imposes on a ray along +z.
 
 def test_raytrace_custom_material_matches_fresnel():
     n2 = 0.95 + 2.5j
     register_material("test_metal", n2)
-    res = trace(Ray(direction=[1, 0, 0]), [mirror([-1, 1, 0], "test_metal")])
+    res = trace(Ray(direction=[0, 0, 1]), [mirror(FOLD, "test_metal")])
     rs, rp, *_ = fresnel_coeffs(1.0, n2, np.radians(45))
     assert jones_singular_values(res.jones()) == pytest.approx(sorted((abs(rs), abs(rp))))
 
 
 def test_raytrace_raw_gold_matches_fresnel():
     wl = 633e-9
-    res = trace(Ray(direction=[1, 0, 0], wavelength=wl), [mirror([-1, 1, 0], "raw_gold")])
+    res = trace(Ray(direction=[0, 0, 1], wavelength=wl), [mirror(FOLD, "raw_gold")])
     n2 = index_of("raw_gold")(wl)
     rs, rp, *_ = fresnel_coeffs(1.0, n2, np.radians(45))
     assert jones_singular_values(res.jones()) == pytest.approx(sorted((abs(rs), abs(rp))))
 
 
 def test_raytrace_raw_gold_more_reflective_in_ir():
-    elems = [mirror([-1, 1, 0], "raw_gold")]
-    green = trace(Ray(direction=[1, 0, 0], wavelength=532e-9), elems).jones()
-    ir = trace(Ray(direction=[1, 0, 0], wavelength=10e-6), elems).jones()
+    elems = [mirror(FOLD, "raw_gold")]
+    green = trace(Ray(direction=[0, 0, 1], wavelength=532e-9), elems).jones()
+    ir = trace(Ray(direction=[0, 0, 1], wavelength=10e-6), elems).jones()
     assert max(jones_singular_values(ir)) > max(jones_singular_values(green))

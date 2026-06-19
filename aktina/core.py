@@ -132,16 +132,15 @@ class Detector(Element):
         return shear, pointing
 
 
-def detector(center=(0.0, 0.0, 0.0), normal=(0.0, 0.0, 1.0), up=(0.0, 1.0, 0.0),
+def detector(center=(0.0, 0.0, 0.0), angles=(0.0, 0.0, 0.0),
              half_u=1.0, half_v=1.0) -> Detector:
-    """A rectangular `Detector` facing `normal`, with local +v along `up`.
+    """A rectangular `Detector`, facing +z in its default frame.
 
-    Local axes: `normal` is +z, the in-plane `u` (+x) is `up` x `normal`, and `v`
-    (+y) closes the right-handed frame along `up`. `half_u`/`half_v` are the
-    aperture half-extents along u/v."""
-    n = normalize(normal)
-    u = np.cross(normalize(up), n)
-    return Detector(Rectangle(center, n, u, half_u, half_v))
+    `angles=(rotx, roty, rotz)` [rad] orient it (intrinsic X->Y->Z). Its local
+    axes are the rectangle's: u = +x (sideways), v = +y (up), normal = +z, so
+    `shear` reads out in (u, v) and `pointing` as tilt off the normal in (u, v).
+    `half_u`/`half_v` are the aperture half-extents along u/v."""
+    return Detector(Rectangle(center, angles, half_u, half_v))
 
 
 @dataclass
@@ -260,12 +259,13 @@ class TraceResult:
             return None
         return 2.0 * np.pi * self.opd / wavelength
 
-    def jones(self, in_up=(0.0, 0.0, 1.0), out_up=(0.0, 0.0, 1.0),
+    def jones(self, in_up=(0.0, 1.0, 0.0), out_up=(0.0, 1.0, 0.0),
               propagation_phase=True):
         """2x2 Jones matrix in lab-referenced end frames.
 
-        With `propagation_phase` and a known wavelength, the field operator carries
-        the global propagation phase exp(i*2*pi*opd/wavelength)."""
+        The end frames are built from the world up (+y) by default, matching the
+        y-up scene convention. With `propagation_phase` and a known wavelength, the
+        field operator carries the global propagation phase exp(i*2*pi*opd/wl)."""
         J = to_2x2(self.M, frame_from_up(self.kin, in_up),
                    frame_from_up(self.kout, out_up))
         if propagation_phase and self.rays[0].wavelength is not None:
@@ -295,8 +295,10 @@ def trace(ray_or_dir, elements, wavelength=None) -> TraceResult:
     return TraceResult(rays, detector)
 
 
-def frame_from_up(k, up=(0.0, 0.0, 1.0)):
-    """Orthonormal transverse frame (a, b) for direction k, as a 2x3 array."""
+def frame_from_up(k, up=(0.0, 1.0, 0.0)):
+    """Orthonormal transverse frame (a, b) for direction k, as a 2x3 array.
+
+    `up` defaults to the world up (+y)."""
     k = normalize(k)
     up = normalize(np.asarray(up, dtype=float))
     a = perp(k) if abs(k @ up) > 0.99 else normalize(np.cross(k, up))

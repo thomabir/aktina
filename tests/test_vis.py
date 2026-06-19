@@ -10,10 +10,10 @@ from aktina.vis.scene_builder import RenderScene
 
 def two_mirror_trace():
     elements = [
-        mirror([-1, 0, 1], "raw_gold", point=(2.0, 0.0, 0.0)),
-        mirror([0, 1, -1], "raw_gold", point=(2.0, 0.0, 2.0)),
+        mirror(angles=(np.pi / 4, 0.0, 0.0), center=(0.0, 0.0, 2.0)),
+        mirror(angles=(np.pi / 4, 0.0, 0.0), center=(0.0, 2.0, 2.0)),
     ]
-    result = trace(Ray(direction=[1, 0, 0], wavelength=1e-6), elements)
+    result = trace(Ray(direction=[0, 0, 1], wavelength=1e-6), elements)
     return result, elements
 
 
@@ -48,7 +48,7 @@ def test_accepts_list_of_traces():
 
 
 def test_surface_kinds_render():
-    disk = Element(Disk((0, 0, 0), (0, 0, 1), 0.5), Reflector("raw_gold"))
+    disk = Element(Disk((0, 0, 0), radius=0.5), Reflector("raw_gold"))
     result = trace(Ray(direction=[0, 0, -1], origin=(0, 0, 3), wavelength=1e-6), [disk])
     scene = build_render_scene(result, [disk])
     assert len(scene.triangle_data) > 0

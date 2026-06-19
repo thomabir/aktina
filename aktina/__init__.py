@@ -83,9 +83,12 @@ from .analysis import (
 )
 
 
-def mirror(normal, material="raw_gold", point=(0.0, 0.0, 0.0)):
-    """Flat mirror element: a Plane bound to a Reflector of the named `material`."""
-    return Element(Plane(point, normal), Reflector(material))
+def mirror(angles=(0.0, 0.0, 0.0), material="raw_gold", center=(0.0, 0.0, 0.0)):
+    """Flat mirror element: a Plane bound to a Reflector of the named `material`.
+
+    Facing +z by default; `angles=(rotx, roty, rotz)` [rad] orient it (intrinsic
+    X->Y->Z, see `Transform.orientation`)."""
+    return Element(Plane(center, angles), Reflector(material))
 
 
 __all__ = [

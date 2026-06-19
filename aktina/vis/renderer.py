@@ -13,8 +13,8 @@ def _mat4_bytes(m) -> bytes:
     return bytes(glm.transpose(m))
 
 
-# Rotate scene so world z-up maps to OpenGL y-up (rotate −90° around X).
-_WORLD = glm.rotate(glm.mat4(1.0), glm.radians(-90.0), glm.vec3(1, 0, 0))
+# Scene data is authored y-up, matching OpenGL, so no world remap is needed.
+_WORLD = glm.mat4(1.0)
 
 
 def make_renderer(render_scene: RenderScene) -> type[mglw.WindowConfig]:
@@ -42,8 +42,8 @@ def make_renderer(render_scene: RenderScene) -> type[mglw.WindowConfig]:
                 far=200.0,
             )
             self.camera.velocity = 3.0
-            self.camera.set_position(5.0, 5.0, 4.0)
-            self.camera.set_rotation(-128.7, -32.0)  # aimed at scene center (1,1,1) in z-up world
+            self.camera.set_position(5.0, 4.0, -2.0)
+            self.camera.set_rotation(125.0, -30.0)  # y-up world: look forward into +z, slightly down
 
             self._prog = self.ctx.program(vertex_shader=VERT, fragment_shader=FRAG)
 
