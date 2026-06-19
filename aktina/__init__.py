@@ -31,6 +31,7 @@ Fresnel interfaces, arbitrary shapes, and intersection-based tracing.
 from .geometry import (
     Direction,
     Disk,
+    Frame,
     Normal,
     Plane,
     Point,
@@ -89,7 +90,7 @@ def mirror(normal, material="raw_gold", point=(0.0, 0.0, 0.0)):
 
 __all__ = [
     "Plane", "Disk", "Rectangle", "Surface", "Transform", "Transformable",
-    "Vec3", "Point", "Direction", "Normal", "normalize", "perp", "plane_hit",
+    "Frame", "Vec3", "Point", "Direction", "Normal", "normalize", "perp", "plane_hit",
     "Absorber", "Branch", "Incidence", "Interaction", "Reflector", "fresnel_coeffs",
     "ConstantIndex", "TabulatedIndex", "register_material", "index_of",
     "reflect", "refract", "sp_frame", "jones3_mat",

@@ -3,11 +3,10 @@
 A +x beam is folded to +y by mirror M1, then back to +x by M2, both at a nominal
 45-degree angle of incidence, and lands on a detector facing the beam. With the
 mirrors nominal the beam arrives centered and on-axis, so shear and pointing are
-zero. Each mirror sits on a tip/tilt mount: `tip` rotates it about z (steering
-the beam within the xy-plane, into the detector's local u), `tilt` rotates it
-about x (steering out of plane, into local v). Perturbing one knob at a time
-prints how that adjustment walks the landing spot (shear) and the arrival angle
-(pointing) at the detector.
+zero. Each mirror sits on a tip/tilt mount whose two knobs rotate it about the
+mirror's own in-plane axes, which is why a 45-degree mirror must be adjusted in
+its local frame rather than the lab's. The adjustments walk the landing spot
+(shear) and the arrival angle (pointing), both read out at the detector.
 """
 import numpy as np
 from aktina import Element, Ray, Rectangle, Reflector, detector, trace
@@ -17,11 +16,12 @@ from aktina.vis import show
 def tiptilt_mirror(center, normal, tip=0.0, tilt=0.0, half=0.7):
     """A 45-degree gold fold mirror on a tip/tilt mount, pivoting about its center.
 
-    `tip` rotates about the global z-axis, `tilt` about the global x-axis; both in
-    radians. The normals lie in z=0, so z is in-plane and spans one rectangle edge."""
+    `tip` and `tilt` rotate about the mirror's own in-plane axes (its surface
+    frame: x along the +z edge, y across the face), not the lab axes, so a tilted
+    mirror still tips and tilts about its own face. Both in radians."""
     m = Element(Rectangle(center, normal, u=(0, 0, 1), half_u=half, half_v=half),
                 Reflector("raw_gold"))
-    return m.rotate_x(tilt, about=center).rotate_z(tip, about=center)
+    return m.tip(tip).tilt(tilt)
 
 
 L1, L2, L3 = 2.0, 2.0, 2.0

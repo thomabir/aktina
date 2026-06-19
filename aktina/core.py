@@ -12,6 +12,7 @@ import numpy as np
 
 from .geometry import (
     Direction,
+    Frame,
     Point,
     Rectangle,
     Surface,
@@ -42,10 +43,30 @@ class Ray:
 
 @dataclass
 class Element(Transformable):
-    """A surface bound to an interaction. The unit a ray hits."""
+    """A surface bound to an interaction. The unit a ray hits.
+
+    Carries a `frame`: the body's local coordinate system in lab coordinates, so
+    `tip`/`tilt`/`roll` rotate about its own axes (local x/y/z) pivoting at the
+    frame origin. By default the frame is read straight off the surface, so for a
+    `Rectangle` the axes are exactly its (u, v, normal):
+        local x = surface.u  (the in-plane u you gave, projected perpendicular to
+                              the normal and normalized; tip axis)
+        local y = surface.v = normal x u                            (tilt axis)
+        local z = surface.normal                                    (roll axis)
+        origin  = surface.center
+    Pass `frame=` to set this explicitly instead. The frame is carried rigidly
+    through `transformed`, so it always tracks the body's current orientation."""
 
     surface: Surface
     interaction: Interaction
+    frame: Frame | None = None
+
+    def __post_init__(self):
+        if self.frame is None:
+            self.frame = Frame.from_surface(self.surface)
+
+    def local_frame(self) -> Frame:
+        return self.frame
 
     def interact(self, ray: Ray) -> list[Ray]:
         t = self.surface.intersect(ray.origin, ray.direction)
@@ -73,7 +94,8 @@ class Element(Transformable):
         ]
 
     def transformed(self, transform: Transform) -> Element:
-        return Element(self.surface.transformed(transform), self.interaction)
+        return Element(self.surface.transformed(transform), self.interaction,
+                       self.frame.transformed(transform) if self.frame else None)
 
 
 class Detector(Element):
@@ -130,12 +152,25 @@ class Compound(Transformable):
     breadboard of optical components, each component a small assembly of mirrors.
     `transformed` pushes one affine transform to every child, rotating, scaling,
     and translating the whole assembly together. `elements` flattens the tree
-    depth-first into the sequential list the tracer and renderer consume."""
+    depth-first into the sequential list the tracer and renderer consume.
+
+    Having no surface of its own, the assembly carries a `frame` (default: the lab
+    frame at the origin) so `tip`/`tilt`/`roll` rotate it about its own axes. The
+    idiom is to author at the origin lab-aligned, then orient and place."""
 
     children: list
+    frame: Frame | None = None
+
+    def __post_init__(self):
+        if self.frame is None:
+            self.frame = Frame()
+
+    def local_frame(self) -> Frame:
+        return self.frame
 
     def transformed(self, transform: Transform) -> Compound:
-        return Compound([child.transformed(transform) for child in self.children])
+        return Compound([child.transformed(transform) for child in self.children],
+                        self.frame.transformed(transform) if self.frame else None)
 
     @property
     def elements(self) -> list[Element]:

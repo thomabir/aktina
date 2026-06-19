@@ -157,6 +157,35 @@ class Transformable(ABC):
         """Uniform scalar or per-axis (3-vector) scaling about the lab origin."""
         return self.transformed(Transform.scaling(factor))
 
+    def local_frame(self) -> "Frame":
+        """The body's own coordinate frame, used by `tip`/`tilt`/`roll`.
+
+        Defaults to the lab frame (facing +z): every object has a default normal
+        so the tip/tilt/roll nomenclature is unambiguous. Objects that carry an
+        orientation override this (an `Element` reads it from its surface normal,
+        a `Compound` from the frame it has accumulated)."""
+        return Frame()
+
+    def rotate_local(self, axis, angle, frame=None):
+        """Rotate about `axis` expressed in `frame`'s axes, pivoting at its origin.
+
+        `frame` defaults to `self.local_frame()`. This is the rotation a mount
+        applies: about the body's own axes, not the lab's."""
+        frame = self.local_frame() if frame is None else frame
+        return self.transformed(frame.rotation(axis, angle))
+
+    def tip(self, angle, frame=None):
+        """Rotate by `angle` [rad] about the local x-axis."""
+        return self.rotate_local((1.0, 0.0, 0.0), angle, frame)
+
+    def tilt(self, angle, frame=None):
+        """Rotate by `angle` [rad] about the local y-axis."""
+        return self.rotate_local((0.0, 1.0, 0.0), angle, frame)
+
+    def roll(self, angle, frame=None):
+        """Rotate by `angle` [rad] about the local z-axis."""
+        return self.rotate_local((0.0, 0.0, 1.0), angle, frame)
+
 
 class Vec3(Transformable):
     """A typed 3-vector that knows its own affine transform law.
@@ -253,6 +282,51 @@ class Normal(Vec3):
 
     def _apply(self, transform: Transform) -> np.ndarray:
         return transform.normal(self._a)
+
+
+class Frame(Transformable):
+    """A body's local coordinate frame in lab coordinates: an `origin` and three
+    orthonormal axes `x`, `y`, `z`. The `z`-axis is the facing direction (the
+    body's normal and the roll axis); `tip` rotates about `x`, `tilt` about `y`,
+    `roll` about `z`, each pivoting at `origin`. So a mount adjusts a body about
+    its own axes, not the lab's. `transformed` carries the whole frame rigidly,
+    so it always reflects how its body is currently oriented.
+
+    Defaults to the lab frame facing +z, the same default normal the surfaces use."""
+
+    def __init__(self, origin=(0.0, 0.0, 0.0), x=(1.0, 0.0, 0.0),
+                 y=(0.0, 1.0, 0.0), z=(0.0, 0.0, 1.0)):
+        self.origin = Point(origin)
+        self.x = Direction(x)
+        self.y = Direction(y)
+        self.z = Direction(z)
+
+    @classmethod
+    def from_surface(cls, surface) -> Frame:
+        """Read a frame off a surface: `z` along its normal, the in-plane axes from
+        the surface's own `u`/`v` when it has them, else an arbitrary transverse
+        pair. The origin is the surface center (or a point on it)."""
+        origin = getattr(surface, "center", getattr(surface, "point", (0.0, 0.0, 0.0)))
+        z = np.asarray(surface.normal_at(origin), dtype=float)
+        if hasattr(surface, "u"):
+            x, y = np.asarray(surface.u, dtype=float), np.asarray(surface.v, dtype=float)
+        else:
+            x = perp(z)
+            y = np.cross(z, x)
+        return cls(origin, x, y, z)
+
+    def axis(self, local) -> np.ndarray:
+        """The lab-frame direction of a vector given in this frame's coordinates."""
+        c = np.asarray(local, dtype=float)
+        return c[0] * np.asarray(self.x) + c[1] * np.asarray(self.y) + c[2] * np.asarray(self.z)
+
+    def rotation(self, axis, angle) -> Transform:
+        """Rotation by `angle` [rad] about a local `axis`, pivoting at the origin."""
+        return Transform.rotation(self.axis(axis), angle, about=self.origin)
+
+    def transformed(self, transform: Transform) -> Frame:
+        return Frame(transform.point(self.origin), transform.direction(self.x),
+                     transform.direction(self.y), transform.direction(self.z))
 
 
 class Surface(Transformable):
