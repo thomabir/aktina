@@ -10,8 +10,17 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .geometry import Direction, Point, Surface, Transform, Transformable, normalize, perp
-from .materials import Incidence, Interaction
+from .geometry import (
+    Direction,
+    Point,
+    Rectangle,
+    Surface,
+    Transform,
+    Transformable,
+    normalize,
+    perp,
+)
+from .materials import Absorber, Incidence, Interaction
 
 
 @dataclass
@@ -67,6 +76,52 @@ class Element(Transformable):
         return Element(self.surface.transformed(transform), self.interaction)
 
 
+class Detector(Element):
+    """A terminating element that records where and how a ray lands.
+
+    Built on a `Rectangle`, whose `u`, `v`, `normal` are the detector's local x,
+    y, z axes. The bound `Absorber` ends the path; `trace` attaches the detector
+    to its `TraceResult` so `shear` and `pointing` can be read back. Subclassing
+    `Element` reuses the intersect/incidence machinery; only the frame readout
+    and the type-preserving `transformed` are added."""
+
+    def __init__(self, surface: Rectangle):
+        super().__init__(surface, Absorber())
+
+    def transformed(self, transform: Transform) -> Detector:
+        return Detector(self.surface.transformed(transform))
+
+    def measure(self, ray: Ray):
+        """`(shear, pointing)` for a ray landing on this detector.
+
+        `shear` is the hit offset from the detector center in local `(u, v)`, in
+        geometry units. `pointing` is the ray-direction tilt off the normal as
+        `(about local v, about local u)` angles in radians: a ray arriving along
+        the normal gives `(0, 0)`, one tilted toward +v by 0.1 rad gives
+        `(0, 0.1)`."""
+        s = self.surface
+        u, v, n = np.asarray(s.u), np.asarray(s.v), np.asarray(s.normal)
+        hit = ray.endpoint if ray.endpoint is not None else ray.origin
+        offset = np.asarray(hit) - np.asarray(s.center)
+        shear = np.array([offset @ u, offset @ v])
+        d = np.asarray(ray.direction)
+        axial = abs(d @ n)
+        pointing = np.array([np.arctan2(d @ u, axial), np.arctan2(d @ v, axial)])
+        return shear, pointing
+
+
+def detector(center=(0.0, 0.0, 0.0), normal=(0.0, 0.0, 1.0), up=(0.0, 1.0, 0.0),
+             half_u=1.0, half_v=1.0) -> Detector:
+    """A rectangular `Detector` facing `normal`, with local +v along `up`.
+
+    Local axes: `normal` is +z, the in-plane `u` (+x) is `up` x `normal`, and `v`
+    (+y) closes the right-handed frame along `up`. `half_u`/`half_v` are the
+    aperture half-extents along u/v."""
+    n = normalize(normal)
+    u = np.cross(normalize(up), n)
+    return Detector(Rectangle(center, n, u, half_u, half_v))
+
+
 @dataclass
 class Compound(Transformable):
     """A group of elements that moves as one rigid body.
@@ -105,6 +160,25 @@ def flatten_elements(items) -> list[Element]:
 @dataclass
 class TraceResult:
     rays: list[Ray]
+    detector: Detector | None = None
+
+    @property
+    def shear(self):
+        """Hit offset from the detector center in local `(u, v)`, or None.
+
+        None when the path did not terminate on a `Detector`."""
+        if self.detector is None:
+            return None
+        return self.detector.measure(self.rays[-1])[0]
+
+    @property
+    def pointing(self):
+        """Ray-direction tilt off the detector normal in local `(u, v)`, or None.
+
+        Radians; None when the path did not terminate on a `Detector`."""
+        if self.detector is None:
+            return None
+        return self.detector.measure(self.rays[-1])[1]
 
     @property
     def kin(self):
@@ -128,10 +202,40 @@ class TraceResult:
         """Hit points along the path (origins of every ray after the first)."""
         return [r.origin for r in self.rays[1:]]
 
-    def jones(self, in_up=(0.0, 0.0, 1.0), out_up=(0.0, 0.0, 1.0)):
-        """2x2 Jones matrix in lab-referenced end frames."""
-        return to_2x2(self.M, frame_from_up(self.kin, in_up),
-                      frame_from_up(self.kout, out_up))
+    @property
+    def opd(self):
+        """Total optical path length from source to the last surface, in meters.
+
+        Sum of Re(n) * segment length over every ray that reached a surface. The
+        final ray has no endpoint and so contributes nothing. Geometry coordinates
+        are taken to be meters, sharing units with `wavelength`."""
+        total = 0.0
+        for r in self.rays:
+            if r.endpoint is not None:
+                total += r.refractive_index.real * np.linalg.norm(r.endpoint - r.origin)
+        return total
+
+    @property
+    def phase(self):
+        """Accumulated propagation phase 2*pi*opd/wavelength, in radians.
+
+        None when the trace has no wavelength."""
+        wavelength = self.rays[0].wavelength
+        if wavelength is None:
+            return None
+        return 2.0 * np.pi * self.opd / wavelength
+
+    def jones(self, in_up=(0.0, 0.0, 1.0), out_up=(0.0, 0.0, 1.0),
+              propagation_phase=True):
+        """2x2 Jones matrix in lab-referenced end frames.
+
+        With `propagation_phase` and a known wavelength, the field operator carries
+        the global propagation phase exp(i*2*pi*opd/wavelength)."""
+        J = to_2x2(self.M, frame_from_up(self.kin, in_up),
+                   frame_from_up(self.kout, out_up))
+        if propagation_phase and self.rays[0].wavelength is not None:
+            J = J * np.exp(1j * self.phase)
+        return J
 
 
 def trace(ray_or_dir, elements, wavelength=None) -> TraceResult:
@@ -145,10 +249,15 @@ def trace(ray_or_dir, elements, wavelength=None) -> TraceResult:
     else:
         ray = Ray(direction=ray_or_dir, wavelength=wavelength)
     rays = [ray]
+    detector = None
     for element in flatten_elements(elements):
-        ray = element.interact(ray)[0]
+        branches = element.interact(ray)
+        if not branches:  # terminating element: detector or beam block
+            detector = element if isinstance(element, Detector) else None
+            break
+        ray = branches[0]
         rays.append(ray)
-    return TraceResult(rays)
+    return TraceResult(rays, detector)
 
 
 def frame_from_up(k, up=(0.0, 0.0, 1.0)):

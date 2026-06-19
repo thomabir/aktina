@@ -44,6 +44,7 @@ from .geometry import (
     plane_hit,
 )
 from .materials import (
+    Absorber,
     Branch,
     ConstantIndex,
     Incidence,
@@ -60,9 +61,11 @@ from .materials import (
 )
 from .core import (
     Compound,
+    Detector,
     Element,
     Ray,
     TraceResult,
+    detector,
     flatten_elements,
     frame_from_up,
     to_2x2,
@@ -87,11 +90,11 @@ def mirror(normal, material="raw_gold", point=(0.0, 0.0, 0.0)):
 __all__ = [
     "Plane", "Disk", "Rectangle", "Surface", "Transform", "Transformable",
     "Vec3", "Point", "Direction", "Normal", "normalize", "perp", "plane_hit",
-    "Branch", "Incidence", "Interaction", "Reflector", "fresnel_coeffs",
+    "Absorber", "Branch", "Incidence", "Interaction", "Reflector", "fresnel_coeffs",
     "ConstantIndex", "TabulatedIndex", "register_material", "index_of",
     "reflect", "refract", "sp_frame", "jones3_mat",
-    "Element", "Compound", "Ray", "TraceResult", "flatten_elements",
-    "frame_from_up", "to_2x2", "trace",
+    "Element", "Compound", "Detector", "Ray", "TraceResult", "flatten_elements",
+    "detector", "frame_from_up", "to_2x2", "trace",
     "mirror",
     "jones_singular_values", "diattenuation", "retardance", "ellipsometric_params",
     "apply_jones", "stokes", "ellipse",

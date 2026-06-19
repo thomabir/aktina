@@ -3,6 +3,7 @@ import pytest
 
 from aktina import (
     Ray,
+    detector,
     fresnel_coeffs,
     index_of,
     jones_singular_values,
@@ -82,12 +83,82 @@ def test_two_gold_mirrors_jones_regression():
                        atol=1e-5)
 
 
+def test_opd_sums_segment_lengths():
+    elems = [mirror([-1, 1, 0], "test_gold", point=(1, 0, 0)),
+             mirror([1, -1, 0], "test_gold", point=(1, 2, 0))]
+    res = trace(Ray(direction=[1, 0, 0]), elems)
+    assert res.opd == pytest.approx(3.0)  # segments of length 1 and 2 in n=1
+
+
+def test_phase_follows_opd_and_wavelength():
+    wl = 633e-9
+    elems = [mirror([-1, 1, 0], "test_gold", point=(1, 0, 0)),
+             mirror([1, -1, 0], "test_gold", point=(1, 2, 0))]
+    res = trace(Ray(direction=[1, 0, 0], wavelength=wl), elems)
+    assert res.phase == pytest.approx(2 * np.pi * 3.0 / wl)
+
+
+def test_propagation_phase_is_global_factor_on_jones():
+    wl = 633e-9
+    elems = [mirror([-1, 1, 0], "test_gold", point=(1, 0, 0)),
+             mirror([1, -1, 0], "test_gold", point=(1, 2, 0))]
+    res = trace(Ray(direction=[1, 0, 0], wavelength=wl), elems)
+    bare = res.jones(propagation_phase=False)
+    phased = res.jones(propagation_phase=True)
+    assert np.allclose(phased, bare * np.exp(1j * 2 * np.pi * 3.0 / wl))
+    assert jones_singular_values(phased) == pytest.approx(jones_singular_values(bare))
+
+
 def test_dispersive_index_changes_jones():
     register_material("dispersive", lambda w: N_GOLD + 1e8 * (w - 633e-9))
     elems = [mirror([-1, 1, 0], "dispersive"), mirror([1, -1, 0], "dispersive")]
     j633 = trace(Ray(direction=[1, 0, 0], wavelength=633e-9), elems).jones()
     j700 = trace(Ray(direction=[1, 0, 0], wavelength=700e-9), elems).jones()
     assert not np.allclose(j633, j700)
+
+
+# ---------- detector ----------
+
+def test_detector_terminates_path_at_hit():
+    det = detector(center=(2, 0, 0), normal=(1, 0, 0))
+    res = trace(Ray(direction=[1, 0, 0]), [det])
+    assert len(res.rays) == 1                          # no outgoing ray spawned
+    assert np.allclose(res.rays[-1].endpoint, (2, 0, 0))  # hit lands on detector
+    assert res.detector is det
+
+
+def test_detector_head_on_has_zero_shear_and_pointing():
+    det = detector(center=(2, 0, 0), normal=(1, 0, 0))
+    res = trace(Ray(direction=[1, 0, 0]), [det])
+    assert np.allclose(res.shear, (0, 0))
+    assert np.allclose(res.pointing, (0, 0))
+
+
+def test_detector_shear_is_offset_in_local_axes():
+    # detector in the z=2 plane, local u=+x, v=+y; ray parallel to z, offset in x,y
+    det = detector(center=(0, 0, 2), normal=(0, 0, 1), up=(0, 1, 0))
+    res = trace(Ray(direction=[0, 0, 1], origin=(0.3, -0.4, 0)), [det])
+    assert np.allclose(res.shear, (0.3, -0.4))
+    assert np.allclose(res.pointing, (0, 0))
+
+
+def test_detector_pointing_reads_tilt_toward_up():
+    det = detector(center=(0, 0, 2), normal=(0, 0, 1), up=(0, 1, 0))
+    d = normalize([0, np.sin(0.1), np.cos(0.1)])  # tilted up (toward +v) by 0.1 rad
+    res = trace(Ray(direction=d), [det])
+    assert np.allclose(res.pointing, (0, 0.1))
+
+
+def test_detector_frame_follows_transform():
+    det = detector(center=(0, 0, 0), normal=(0, 0, 1)).move_by(0, 0, 2)
+    res = trace(Ray(direction=[0, 0, 1], origin=(0.3, -0.4, 0)), [det])
+    assert np.allclose(res.shear, (0.3, -0.4))
+
+
+def test_trace_without_detector_reports_none():
+    res = trace(Ray(direction=[1, 0, 0]), [mirror([-1, 1, 0], "test_gold")])
+    assert res.shear is None
+    assert res.pointing is None
 
 
 # ---------- materials ----------

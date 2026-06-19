@@ -153,6 +153,15 @@ class Interaction(ABC):
     def interact(self, hit: Incidence) -> list[Branch]: ...
 
 
+class Absorber(Interaction):
+    """Terminates the path: emits no branches, ending the beam.
+
+    The 0-branch interaction behind a detector sensor or a beam block."""
+
+    def interact(self, hit: Incidence) -> list[Branch]:
+        return []
+
+
 class Reflector(Interaction):
     """Specular reflection off a registered material (referred to by name).
     M = rs (s s^T) + rp (p_out p_in^T)."""
