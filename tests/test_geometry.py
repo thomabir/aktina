@@ -34,9 +34,10 @@ def test_vec3_arithmetic_decays_to_ndarray():
     assert Direction(1, 0, 0) @ Normal(1, 0, 0) == pytest.approx(1.0)
 
 
-def test_global_rotate_defaults_to_origin_pivot():
+def test_point_rotates_about_the_lab_origin():
+    # A Point's center is the lab origin, so it swings about the origin.
     p = Point(2, 0, 0).rotate_z(np.pi / 2)
-    assert np.allclose(p, (0, 2, 0))   # swung around the origin, not held in place
+    assert np.allclose(p, (0, 2, 0))
 
 
 # ---------- spawning orientation from (n, v) ----------
@@ -81,11 +82,22 @@ def test_local_rotate_pivots_at_center_and_keeps_it_fixed():
     assert np.allclose(r.u, (1, 0, 0))                       # u (the pivot) unmoved
 
 
-def test_global_rotate_is_rigid_about_the_lab_origin():
-    # rotate_x (pre-multiply R) rotates orientation AND swings the center about origin.
+def test_global_rotate_pivots_at_center_using_lab_axes():
+    # rotate_x rotates about the lab x-axis but pivots at the body's own center,
+    # so an off-origin body turns in place instead of swinging about the origin.
     r = Rectangle((0, 2, 0)).rotate_x(np.pi / 2)
-    assert np.allclose(r.center, (0, 0, 2))                  # swung around the origin
-    assert np.allclose(r.normal, (0, -1, 0))
+    assert np.allclose(r.center, (0, 2, 0))                  # held in place
+    assert np.allclose(r.normal, (0, -1, 0))                 # +z tipped toward -y
+
+
+def test_global_and_local_rotate_differ_only_in_axis_off_origin():
+    # Both pivot at the center; away from the origin they differ because the lab
+    # axes and the body's own axes no longer coincide.
+    oriented = Rectangle((0, 2, 0), n=(1, 0, 0))
+    g = oriented.rotate_z(0.6)
+    l = oriented.rotate_n(0.6)
+    assert np.allclose(g.center, (0, 2, 0)) and np.allclose(l.center, (0, 2, 0))
+    assert not np.allclose(g.frame.M, l.frame.M)
 
 
 def test_local_and_global_agree_at_the_origin():

@@ -104,10 +104,11 @@ class Transformable(ABC):
     """Move and rotate verbs. Each returns a moved copy, so calls chain:
     `mirror.rotate_v(a).move_z(2)`. Angles are in radians.
 
-    Global verbs (`move_x/y/z/xyz`, `rotate_x/y/z`) act in lab axes; rotations
-    are about the lab origin. Local verbs (`move_u/v/n/uvn`, `rotate_u/v/n`)
-    act in the body's own axes; rotations pivot at its center. A local verb is
-    its global twin expressed in the body's frame (`Frame.to_lab`).
+    Global verbs (`move_x/y/z/xyz`, `rotate_x/y/z`) act in lab axes; local
+    verbs (`move_u/v/n/uvn`, `rotate_u/v/n`) act in the body's own axes. Both
+    families rotate in place, pivoting at the body's center; they differ only in
+    which axes they rotate about. A local verb is its global twin expressed in
+    the body's frame (`Frame.to_lab`).
 
     Typical use: orient a body at the origin with local rotates, then move it
     into place. Subclasses implement `transformed` and, if they carry a pose,
@@ -126,6 +127,11 @@ class Transformable(ABC):
         """Apply `t` in the body's own axes."""
         return self.transformed(self.local_frame().to_lab(t))
 
+    def _global_rotate(self, axis, angle) -> Self:
+        """Rotate about a lab axis, pivoting at the body's own center."""
+        pivot = self.local_frame().origin
+        return self.transformed(Transform.rotation(axis, angle).about(pivot))
+
     def move_x(self, d) -> Self:
         return self.transformed(Transform.translation((d, 0.0, 0.0)))
 
@@ -139,13 +145,13 @@ class Transformable(ABC):
         return self.transformed(Transform.translation((dx, dy, dz)))
 
     def rotate_x(self, angle) -> Self:
-        return self.transformed(Transform.rotation((1.0, 0.0, 0.0), angle))
+        return self._global_rotate((1.0, 0.0, 0.0), angle)
 
     def rotate_y(self, angle) -> Self:
-        return self.transformed(Transform.rotation((0.0, 1.0, 0.0), angle))
+        return self._global_rotate((0.0, 1.0, 0.0), angle)
 
     def rotate_z(self, angle) -> Self:
-        return self.transformed(Transform.rotation((0.0, 0.0, 1.0), angle))
+        return self._global_rotate((0.0, 0.0, 1.0), angle)
 
     def move_u(self, d) -> Self:
         return self._local(Transform.translation((d, 0.0, 0.0)))

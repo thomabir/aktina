@@ -53,11 +53,12 @@ verbs below. Every verb returns a moved copy and chains.
 
 | | translate | rotate |
 | --- | --- | --- |
-| **global** (lab axes, about the origin) | `move_x/y/z`, `move_xyz` | `rotate_x/y/z` |
-| **local** (own `u`/`v`/`n` axes, about its center) | `move_u/v/n`, `move_uvn` | `rotate_u/v/n` |
+| **global** (lab `x`/`y`/`z` axes) | `move_x/y/z`, `move_xyz` | `rotate_x/y/z` |
+| **local** (own `u`/`v`/`n` axes) | `move_u/v/n`, `move_uvn` | `rotate_u/v/n` |
 
-A local verb is the same transform as its global twin, expressed in the body's
-own frame, so rotations pivot at its center. Each rotate verb
+Both rotate families turn the body in place, pivoting at its center; they differ
+only in which axes they turn about. A local verb is the same transform as its
+global twin, expressed in the body's own frame. Each rotate verb
 is a single axis, so a chain like `.rotate_u(a).rotate_v(b)` states its order
 outright and never hides a non-commuting composition in a triple. The idiom is to
 author a body at the origin, orient it there with local rotates, then move it
