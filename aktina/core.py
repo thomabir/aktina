@@ -46,9 +46,9 @@ class Element(Transformable):
     """A surface bound to an interaction. The unit a ray hits.
 
     Its pose is the surface's own: `local_frame` returns `surface.frame`, so the
-    local verbs (`rotate_u/v/n`, `move_u/v/n`) act about the surface's own triad
-    (u, v, normal) pivoting at its center. The pose is carried rigidly through
-    `transformed`, so it always tracks the surface's current orientation."""
+    local verbs act about the surface's own triad, pivoting at its center. The
+    pose is carried rigidly through `transformed`, so it always tracks the
+    surface's current orientation."""
 
     surface: Surface
     interaction: Interaction
@@ -88,9 +88,9 @@ class Element(Transformable):
 class Detector(Element):
     """A terminating element that records where and how a ray lands.
 
-    Built on a `Rectangle`, whose `u`, `v`, `normal` are the detector's local x,
-    y, z axes. The bound `Absorber` ends the path; `trace` attaches the detector
-    to its `TraceResult` so `shear` and `pointing` can be read back. Subclassing
+    Built on a `Rectangle`. The bound `Absorber` ends the path; `trace` attaches
+    the detector to its `TraceResult` so `shear` and `pointing` can be read back.
+    Subclassing
     `Element` reuses the intersect/incidence machinery; only the measurement
     readout and the type-preserving `transformed` are added."""
 
@@ -120,13 +120,11 @@ class Detector(Element):
 
 
 def detector(center=(0.0, 0.0, 0.0), width=1.0, height=1.0, n=None, v=None) -> Detector:
-    """A rectangular `Detector`, facing +z (normal) with u = +x, v = +y by default.
+    """A rectangular `Detector` at `center`; `width`/`height` are the aperture
+    extents along u/v.
 
-    Its local axes are the rectangle's: u = +x (sideways), v = +y (up), normal =
-    +z, so `shear` reads out in (u, v) and `pointing` as tilt off the normal in
-    (u, v). `width`/`height` are the aperture extents along u/v. Pass `n` (facing)
-    and optionally `v` (up-reference) to spawn it facing another way, or orient it
-    after spawn with the rotate verbs."""
+    `shear` reads out in (u, v) and `pointing` as tilt off the normal, also in
+    (u, v). Orient at spawn with `n`/`v` or after with the rotate verbs."""
     return Detector(Rectangle(center, width, height, n=n, v=v))
 
 
@@ -141,9 +139,8 @@ class Compound(Transformable):
     depth-first into the sequential list the tracer and renderer consume.
 
     Having no surface of its own, the assembly carries a `frame` (default: the lab
-    frame at the origin) so the local verbs (`rotate_u/v/n`, `move_u/v/n`) act
-    about its own axes. The idiom is to author at the origin lab-aligned, then
-    orient and place."""
+    frame at the origin) so the local verbs act about its own axes. The idiom is
+    to author at the origin lab-aligned, then orient and place."""
 
     children: list
     frame: Frame | None = None

@@ -46,20 +46,18 @@ for wl in [500e-9, 1e-6, 10e-6]:
 
 ## Placing and orienting
 
-A body spawns lab-aligned: its local triad `(u, v, n)` coincides with the world
-axes `(x, y, z)`, stored as a rigid pose (a 4x4 matrix whose columns are that
-triad and the center). There is no angle argument at spawn, which would be
-ambiguous; pass a facing normal `n` (and optionally an up-reference `v`) instead,
-or spawn facing +z and orient with the verbs below. Every verb returns a moved
-copy and chains.
+A body spawns lab-aligned, `(u, v, n) = (x, y, z)`, stored as a rigid pose.
+There is no angle argument at spawn, which would be ambiguous; pass a facing
+normal `n` (and optionally an up-reference `v`) instead, or orient with the
+verbs below. Every verb returns a moved copy and chains.
 
 | | translate | rotate |
 | --- | --- | --- |
 | **global** (lab axes, about the origin) | `move_x/y/z`, `move_xyz` | `rotate_x/y/z` |
 | **local** (own `u`/`v`/`n` axes, about its center) | `move_u/v/n`, `move_uvn` | `rotate_u/v/n` |
 
-Global rotations pre-multiply the pose (rigid about the lab origin); local
-rotations post-multiply it (pivoting at the body's own center). Each rotate verb
+A local verb is the same transform as its global twin, expressed in the body's
+own frame, so rotations pivot at its center. Each rotate verb
 is a single axis, so a chain like `.rotate_u(a).rotate_v(b)` states its order
 outright and never hides a non-commuting composition in a triple. The idiom is to
 author a body at the origin, orient it there with local rotates, then move it
