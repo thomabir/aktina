@@ -45,28 +45,16 @@ class Ray:
 class Element(Transformable):
     """A surface bound to an interaction. The unit a ray hits.
 
-    Carries a `frame`: the body's local coordinate system in lab coordinates, so
-    `tip`/`tilt`/`roll` rotate about its own axes (local x/y/z) pivoting at the
-    frame origin. By default the frame is read straight off the surface, so for a
-    `Rectangle` the axes are exactly its (u, v, normal):
-        local x = surface.u  (the in-plane u you gave, projected perpendicular to
-                              the normal and normalized; tip axis)
-        local y = surface.v = normal x u                            (tilt axis)
-        local z = surface.normal                                    (roll axis)
-        origin  = surface.center
-    Pass `frame=` to set this explicitly instead. The frame is carried rigidly
-    through `transformed`, so it always tracks the body's current orientation."""
+    Its pose is the surface's own: `local_frame` returns `surface.frame`, so the
+    local verbs (`rotate_u/v/n`, `move_u/v/n`) act about the surface's own triad
+    (u, v, normal) pivoting at its center. The pose is carried rigidly through
+    `transformed`, so it always tracks the surface's current orientation."""
 
     surface: Surface
     interaction: Interaction
-    frame: Frame | None = None
-
-    def __post_init__(self):
-        if self.frame is None:
-            self.frame = Frame.from_surface(self.surface)
 
     def local_frame(self) -> Frame:
-        return self.frame
+        return self.surface.frame
 
     def interact(self, ray: Ray) -> list[Ray]:
         t = self.surface.intersect(ray.origin, ray.direction)
@@ -94,8 +82,7 @@ class Element(Transformable):
         ]
 
     def transformed(self, transform: Transform) -> Element:
-        return Element(self.surface.transformed(transform), self.interaction,
-                       self.frame.transformed(transform) if self.frame else None)
+        return Element(self.surface.transformed(transform), self.interaction)
 
 
 class Detector(Element):
@@ -104,8 +91,8 @@ class Detector(Element):
     Built on a `Rectangle`, whose `u`, `v`, `normal` are the detector's local x,
     y, z axes. The bound `Absorber` ends the path; `trace` attaches the detector
     to its `TraceResult` so `shear` and `pointing` can be read back. Subclassing
-    `Element` reuses the intersect/incidence machinery; only the frame readout
-    and the type-preserving `transformed` are added."""
+    `Element` reuses the intersect/incidence machinery; only the measurement
+    readout and the type-preserving `transformed` are added."""
 
     def __init__(self, surface: Rectangle):
         super().__init__(surface, Absorber())
@@ -132,15 +119,15 @@ class Detector(Element):
         return shear, pointing
 
 
-def detector(center=(0.0, 0.0, 0.0), angles=(0.0, 0.0, 0.0),
-             half_u=1.0, half_v=1.0) -> Detector:
-    """A rectangular `Detector`, facing +z in its default frame.
+def detector(center=(0.0, 0.0, 0.0), half_u=1.0, half_v=1.0, n=None, v=None) -> Detector:
+    """A rectangular `Detector`, facing +z (normal) with u = +x, v = +y by default.
 
-    `angles=(rotx, roty, rotz)` [rad] orient it (intrinsic X->Y->Z). Its local
-    axes are the rectangle's: u = +x (sideways), v = +y (up), normal = +z, so
-    `shear` reads out in (u, v) and `pointing` as tilt off the normal in (u, v).
-    `half_u`/`half_v` are the aperture half-extents along u/v."""
-    return Detector(Rectangle(center, angles, half_u, half_v))
+    Its local axes are the rectangle's: u = +x (sideways), v = +y (up), normal =
+    +z, so `shear` reads out in (u, v) and `pointing` as tilt off the normal in
+    (u, v). `half_u`/`half_v` are the aperture half-extents along u/v. Pass `n`
+    (facing) and optionally `v` (up-reference) to spawn it facing another way, or
+    orient it after spawn with the rotate verbs."""
+    return Detector(Rectangle(center, half_u, half_v, n=n, v=v))
 
 
 @dataclass
@@ -149,13 +136,14 @@ class Compound(Transformable):
 
     Children are `Element`s or nested `Compound`s, so the tree can describe a
     breadboard of optical components, each component a small assembly of mirrors.
-    `transformed` pushes one affine transform to every child, rotating, scaling,
-    and translating the whole assembly together. `elements` flattens the tree
+    `transformed` pushes one rigid transform to every child, rotating and
+    translating the whole assembly together. `elements` flattens the tree
     depth-first into the sequential list the tracer and renderer consume.
 
     Having no surface of its own, the assembly carries a `frame` (default: the lab
-    frame at the origin) so `tip`/`tilt`/`roll` rotate it about its own axes. The
-    idiom is to author at the origin lab-aligned, then orient and place."""
+    frame at the origin) so the local verbs (`rotate_u/v/n`, `move_u/v/n`) act
+    about its own axes. The idiom is to author at the origin lab-aligned, then
+    orient and place."""
 
     children: list
     frame: Frame | None = None

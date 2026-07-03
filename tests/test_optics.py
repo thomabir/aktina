@@ -19,9 +19,14 @@ from aktina import (
 N_GOLD = 0.18 + 3.43j  # near 633 nm
 register_material("test_gold", N_GOLD)  # constant material for tracing tests
 
-# Canonical +z-facing mirror rotated 135 deg about y: its normal (1,0,-1)/sqrt2
+# A +z-facing mirror rotated 135 deg about its v-axis: its normal (1,0,-1)/sqrt2
 # faces the incoming +z beam (front side) and folds it to +x at 45 deg incidence.
-FOLD = (0.0, 3 * np.pi / 4, 0.0)
+FOLD = 3 * np.pi / 4
+
+
+def fold(material, center=(0.0, 0.0, 0.0)):
+    """The canonical +z -> +x fold mirror at `center`, tilted 135 deg about its v-axis."""
+    return mirror(material, center=center).rotate_v(FOLD)
 
 
 def z_mirrors(material):
@@ -29,8 +34,8 @@ def z_mirrors(material):
     the beam it receives.
 
     The +z beam from the origin travels 1 to the first and 2 to the second."""
-    return [mirror(FOLD, material, center=(0, 0, 1)),
-            mirror((0.0, -np.pi / 4, 0.0), material, center=(2, 0, 1))]
+    return [fold(material, center=(0, 0, 1)),
+            mirror(material, center=(2, 0, 1)).rotate_v(-np.pi / 4)]
 
 
 # ---------- fresnel ----------
@@ -77,7 +82,7 @@ def test_refract_total_internal_reflection_returns_none():
 # ---------- tracing ----------
 
 def test_mirror_reflects_direction():
-    res = trace(Ray(direction=[0, 0, 1]), [mirror(FOLD, "test_gold")])
+    res = trace(Ray(direction=[0, 0, 1]), [fold("test_gold")])
     assert np.allclose(res.kout, (1, 0, 0))
 
 
@@ -153,13 +158,13 @@ def test_detector_pointing_reads_tilt_toward_up():
 
 
 def test_detector_frame_follows_transform():
-    det = detector(center=(0, 0, 0)).move_by(0, 0, 2)
+    det = detector(center=(0, 0, 0)).move_z(2)
     res = trace(Ray(direction=[0, 0, 1], origin=(0.3, -0.4, 0)), [det])
     assert np.allclose(res.shear, (0.3, -0.4))
 
 
 def test_trace_without_detector_reports_none():
-    res = trace(Ray(direction=[0, 0, 1]), [mirror(FOLD, "test_gold")])
+    res = trace(Ray(direction=[0, 0, 1]), [fold("test_gold")])
     assert res.shear is None
     assert res.pointing is None
 
@@ -168,7 +173,7 @@ def test_trace_without_detector_reports_none():
 
 def test_reflector_back_face_blocks_beam():
     # mirror facing +z (normal +z); a +z beam reaches its back -> opaque substrate.
-    back = mirror((0.0, 0.0, 0.0), "test_gold", center=(0, 0, 1))
+    back = mirror("test_gold", center=(0, 0, 1))
     res = trace(Ray(direction=[0, 0, 1]), [back])
     assert len(res.rays) == 1                 # blocked: no reflected ray spawned
     assert np.allclose(res.kout, (0, 0, 1))   # direction unchanged, not reflected
@@ -176,7 +181,7 @@ def test_reflector_back_face_blocks_beam():
 
 def test_reflector_front_face_reflects():
     # same mirror flipped to face the beam (normal -z) reflects it straight back.
-    front = mirror((0.0, np.pi, 0.0), "test_gold", center=(0, 0, 1))
+    front = mirror("test_gold", center=(0, 0, 1)).rotate_v(np.pi)
     res = trace(Ray(direction=[0, 0, 1]), [front])
     assert len(res.rays) == 2
     assert np.allclose(res.kout, (0, 0, -1))
@@ -213,7 +218,7 @@ def test_raw_gold_out_of_range_raises():
 
 def test_unknown_material_raises():
     with pytest.raises(KeyError):
-        mirror(FOLD, "unobtainium")
+        fold("unobtainium")
 
 
 # ---------- end-to-end raytrace through real materials ----------
@@ -224,21 +229,21 @@ def test_unknown_material_raises():
 def test_raytrace_custom_material_matches_fresnel():
     n2 = 0.95 + 2.5j
     register_material("test_metal", n2)
-    res = trace(Ray(direction=[0, 0, 1]), [mirror(FOLD, "test_metal")])
+    res = trace(Ray(direction=[0, 0, 1]), [fold("test_metal")])
     rs, rp, *_ = fresnel_coeffs(1.0, n2, np.radians(45))
     assert jones_singular_values(res.jones()) == pytest.approx(sorted((abs(rs), abs(rp))))
 
 
 def test_raytrace_raw_gold_matches_fresnel():
     wl = 633e-9
-    res = trace(Ray(direction=[0, 0, 1], wavelength=wl), [mirror(FOLD, "raw_gold")])
+    res = trace(Ray(direction=[0, 0, 1], wavelength=wl), [fold("raw_gold")])
     n2 = index_of("raw_gold")(wl)
     rs, rp, *_ = fresnel_coeffs(1.0, n2, np.radians(45))
     assert jones_singular_values(res.jones()) == pytest.approx(sorted((abs(rs), abs(rp))))
 
 
 def test_raytrace_raw_gold_more_reflective_in_ir():
-    elems = [mirror(FOLD, "raw_gold")]
+    elems = [fold("raw_gold")]
     green = trace(Ray(direction=[0, 0, 1], wavelength=532e-9), elems).jones()
     ir = trace(Ray(direction=[0, 0, 1], wavelength=10e-6), elems).jones()
     assert max(jones_singular_values(ir)) > max(jones_singular_values(green))

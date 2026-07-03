@@ -10,9 +10,9 @@ Conventions:
   - geometric p = v_in x s, with v_in the incident direction
 
 Layers:
-  - geometry: typed vectors (Point, Direction, Normal), shapes, and affine
-    transforms (Surface, Plane, Disk, Rectangle, Transform) with fluent
-    move_by/rotate_x/scale shorthands (Transformable)
+  - geometry: typed vectors (Point, Direction, Normal), shapes, and rigid poses
+    (Surface, Plane, Disk, Rectangle, Frame, Transform) with fluent global/local
+    move_ and rotate_ verbs (Transformable)
   - materials: named refractive-index materials (register_material, index_of) and
     field physics at a surface (Interaction, Reflector, fresnel_coeffs)
   - core: rays, elements, compound objects, and the sequential tracer
@@ -40,6 +40,7 @@ from .geometry import (
     Transform,
     Transformable,
     Vec3,
+    frame_matrix,
     normalize,
     perp,
     plane_hit,
@@ -83,17 +84,19 @@ from .analysis import (
 )
 
 
-def mirror(angles=(0.0, 0.0, 0.0), material="raw_gold", center=(0.0, 0.0, 0.0)):
+def mirror(material="raw_gold", center=(0.0, 0.0, 0.0), n=None, v=None):
     """Flat mirror element: a Plane bound to a Reflector of the named `material`.
 
-    Facing +z by default; `angles=(rotx, roty, rotz)` [rad] orient it (intrinsic
-    X->Y->Z, see `Transform.orientation`)."""
-    return Element(Plane(center, angles), Reflector(material))
+    Facing +z (normal) by default. Pass `n` (facing) and optionally `v`
+    (up-reference) to spawn it facing another way, or orient it after spawn with
+    the rotate verbs."""
+    return Element(Plane(center, n=n, v=v), Reflector(material))
 
 
 __all__ = [
     "Plane", "Disk", "Rectangle", "Surface", "Transform", "Transformable",
-    "Frame", "Vec3", "Point", "Direction", "Normal", "normalize", "perp", "plane_hit",
+    "Frame", "Vec3", "Point", "Direction", "Normal",
+    "frame_matrix", "normalize", "perp", "plane_hit",
     "Absorber", "Branch", "Incidence", "Interaction", "Reflector", "fresnel_coeffs",
     "ConstantIndex", "TabulatedIndex", "register_material", "index_of",
     "reflect", "refract", "sp_frame", "jones3_mat",
