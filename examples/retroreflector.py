@@ -13,10 +13,10 @@ from aktina import Compound, Element, Point, Ray, Rectangle, Reflector, trace
 from aktina.vis import show
 
 
-def gold_mirror(center, tilt, half_ridge=0.6, half_slope=0.7):
+def gold_mirror(center, tilt, ridge=1.2, slope=1.4):
     """A rectangular gold mirror at `center`, spawned facing +z then tilted about
     its own u-axis (the ridge edge, along x) by `tilt` [rad]."""
-    surface = Rectangle(center, half_u=half_ridge, half_v=half_slope).rotate_u(tilt)
+    surface = Rectangle(center, width=ridge, height=slope).rotate_u(tilt)
     return Element(surface, Reflector("raw_gold"))
 
 
@@ -27,7 +27,7 @@ def roof_retroreflector():
     and -135 deg tilts the other to face (0, 1, -1). The two are perpendicular, each
     at 45 deg to the beam. `s` offsets each center so its inner edge sits on the
     ridge."""
-    s = 0.495   # half_slope * cos(45 deg)
+    s = 0.495   # (slope / 2) * cos(45 deg)
     a = gold_mirror((0.0,  s, 1.505),  3 * np.pi / 4)
     b = gold_mirror((0.0, -s, 1.505), -3 * np.pi / 4)
     return Compound([a, b])

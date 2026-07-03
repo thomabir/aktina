@@ -119,15 +119,15 @@ class Detector(Element):
         return shear, pointing
 
 
-def detector(center=(0.0, 0.0, 0.0), half_u=1.0, half_v=1.0, n=None, v=None) -> Detector:
+def detector(center=(0.0, 0.0, 0.0), width=1.0, height=1.0, n=None, v=None) -> Detector:
     """A rectangular `Detector`, facing +z (normal) with u = +x, v = +y by default.
 
     Its local axes are the rectangle's: u = +x (sideways), v = +y (up), normal =
     +z, so `shear` reads out in (u, v) and `pointing` as tilt off the normal in
-    (u, v). `half_u`/`half_v` are the aperture half-extents along u/v. Pass `n`
-    (facing) and optionally `v` (up-reference) to spawn it facing another way, or
-    orient it after spawn with the rotate verbs."""
-    return Detector(Rectangle(center, half_u, half_v, n=n, v=v))
+    (u, v). `width`/`height` are the aperture extents along u/v. Pass `n` (facing)
+    and optionally `v` (up-reference) to spawn it facing another way, or orient it
+    after spawn with the rotate verbs."""
+    return Detector(Rectangle(center, width, height, n=n, v=v))
 
 
 @dataclass

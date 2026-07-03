@@ -158,23 +158,23 @@ def test_plane_behind_ray_is_none():
 
 
 def test_disk_inside_and_outside():
-    d = Disk((0, 0, 0), radius=1.0)
+    d = Disk((0, 0, 0), diameter=2.0)
     assert d.intersect((0.5, 0.0, 5), (0, 0, -1)) == 5.0
     assert d.intersect((1.5, 0.0, 5), (0, 0, -1)) is None
 
 
-def test_disk_radius_is_invariant_under_rigid_motion():
-    d = Disk((0, 0, 0), radius=1.0).rotate_x(np.pi / 2).move_z(5)
-    assert d.radius == pytest.approx(1.0)
+def test_disk_diameter_is_invariant_under_rigid_motion():
+    d = Disk((0, 0, 0), diameter=2.0).rotate_x(np.pi / 2).move_z(5)
+    assert d.diameter == pytest.approx(2.0)
     assert np.allclose(d.normal, (0, -1, 0))
     assert np.allclose(d.center, (0, 0, 5))
 
 
 def test_rectangle_inside_and_outside():
-    r = Rectangle((0, 0, 0), half_u=2.0, half_v=1.0)
+    r = Rectangle((0, 0, 0), width=4.0, height=2.0)
     assert r.intersect((1.5, 0.5, 5), (0, 0, -1)) == 5.0
-    assert r.intersect((1.5, 1.5, 5), (0, 0, -1)) is None   # beyond half_v
-    assert r.intersect((2.5, 0.0, 5), (0, 0, -1)) is None   # beyond half_u
+    assert r.intersect((1.5, 1.5, 5), (0, 0, -1)) is None   # beyond height
+    assert r.intersect((2.5, 0.0, 5), (0, 0, -1)) is None   # beyond width
 
 
 def test_rectangle_axes_stay_orthonormal_under_rotation():
@@ -186,7 +186,7 @@ def test_rectangle_axes_stay_orthonormal_under_rotation():
 
 
 def test_rectangle_rotation_swaps_extents_axis():
-    r = Rectangle((0, 0, 0), half_u=2.0, half_v=1.0)
+    r = Rectangle((0, 0, 0), width=4.0, height=2.0)
     r2 = r.rotate_n(np.pi / 2)                              # roll about the normal
     assert np.allclose(r2.u, (0, 1, 0))                    # +x -> +y
-    assert r2.intersect((0.0, 1.5, 5), (0, 0, -1)) == 5.0  # half_u now along y
+    assert r2.intersect((0.0, 1.5, 5), (0, 0, -1)) == 5.0  # width now along y

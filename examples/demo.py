@@ -4,10 +4,10 @@ from aktina import Element, Ray, Rectangle, Reflector, trace
 from aktina.vis import show
 
 
-def gold_square(center, tilt, half=0.7):
+def gold_square(center, tilt, size=1.4):
     """A square gold mirror at `center`, spawned facing +z then tilted about its
     own u-axis (along x) by `tilt` [rad]."""
-    return Element(Rectangle(center, half, half).rotate_u(tilt), Reflector("raw_gold"))
+    return Element(Rectangle(center, size, size).rotate_u(tilt), Reflector("raw_gold"))
 
 
 # +z beam folded up to +y by M1, then back to +z by M2: a periscope that raises

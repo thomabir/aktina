@@ -32,7 +32,7 @@ def z_fold(m1=(0.0, 0.0), m2=(0.0, 0.0)):
     top of the mount's (tip, tilt) knobs."""
     M1 = tiptilt_mirror((0.0, 0.0, L1), *m1).rotate_v(3 * np.pi / 4)
     M2 = tiptilt_mirror((L2, 0.0, L1), *m2).rotate_v(-np.pi / 4)
-    DET = detector(center=(L2, 0.0, L1 + L3), half_u=2.0, half_v=2.0)
+    DET = detector(center=(L2, 0.0, L1 + L3), width=4.0, height=4.0)
     return [M1, M2, DET]
 
 

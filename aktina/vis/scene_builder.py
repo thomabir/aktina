@@ -56,11 +56,11 @@ def _arrow(lines, tris, start, end, color):
 def _surface(lines, tris, surface):
     """Add a surface (disc/quad/plane patch) plus its normal arrow."""
     if isinstance(surface, Disk):
-        tris.append(disc_vertices(surface.center, surface.normal, surface.radius, C_MIRROR))
+        tris.append(disc_vertices(surface.center, surface.normal, surface.diameter / 2, C_MIRROR))
         center, normal = surface.center, surface.normal
     elif isinstance(surface, Rectangle):
-        tris.append(quad_vertices(surface.center, surface.half_u * surface.u,
-                                  surface.half_v * surface.v, C_MIRROR))
+        tris.append(quad_vertices(surface.center, (surface.width / 2) * surface.u,
+                                  (surface.height / 2) * surface.v, C_MIRROR))
         center, normal = surface.center, surface.normal
     elif isinstance(surface, Plane):
         tris.append(disc_vertices(surface.point, surface.normal,

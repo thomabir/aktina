@@ -442,13 +442,13 @@ class Plane(Surface):
 
 
 class Disk(Surface):
-    """Flat disk of `radius` centered at `center`, facing +z by default. Pass `n`
+    """Flat disk of `diameter` centered at `center`, facing +z by default. Pass `n`
     (facing) and optionally `v` (up-reference) to spawn it facing another way, or
     orient it after spawn with the rotate verbs."""
 
-    def __init__(self, center=(0.0, 0.0, 0.0), radius=1.0, n=None, v=None):
+    def __init__(self, center=(0.0, 0.0, 0.0), diameter=1.0, n=None, v=None):
         self.frame = Frame.facing(center, n, v)
-        self.radius = float(radius)
+        self.diameter = float(diameter)
 
     def normal_at(self, point):
         return self.normal
@@ -458,26 +458,26 @@ class Disk(Surface):
         if t is None:
             return None
         hit = np.asarray(origin, dtype=float) + t * np.asarray(direction, dtype=float)
-        return t if np.linalg.norm(hit - self.center) <= self.radius else None
+        return t if np.linalg.norm(hit - self.center) <= self.diameter / 2 else None
 
     def transformed(self, transform: Transform) -> Disk:
         new = Disk.__new__(Disk)
         new.frame = self.frame.transformed(transform)
-        new.radius = self.radius
+        new.diameter = self.diameter
         return new
 
 
 class Rectangle(Surface):
     """Flat rectangle centered at `center`, facing +z by default. In its default
     frame the in-plane axes are u = +x (sideways) and v = +y (up), and it spans
-    +/-`half_u` along u and +/-`half_v` along v. Pass `n` (facing) and optionally
+    `width` along u and `height` along v. Pass `n` (facing) and optionally
     `v` (up-reference) to spawn it facing another way, or orient it after spawn
     with the rotate verbs."""
 
-    def __init__(self, center=(0.0, 0.0, 0.0), half_u=1.0, half_v=1.0, n=None, v=None):
+    def __init__(self, center=(0.0, 0.0, 0.0), width=1.0, height=1.0, n=None, v=None):
         self.frame = Frame.facing(center, n, v)
-        self.half_u = float(half_u)
-        self.half_v = float(half_v)
+        self.width = float(width)
+        self.height = float(height)
 
     def normal_at(self, point):
         return self.normal
@@ -487,13 +487,13 @@ class Rectangle(Surface):
         if t is None:
             return None
         d = np.asarray(origin, dtype=float) + t * np.asarray(direction, dtype=float) - self.center
-        if abs(d @ self.u) <= self.half_u and abs(d @ self.v) <= self.half_v:
+        if abs(d @ self.u) <= self.width / 2 and abs(d @ self.v) <= self.height / 2:
             return t
         return None
 
     def transformed(self, transform: Transform) -> Rectangle:
         new = Rectangle.__new__(Rectangle)
         new.frame = self.frame.transformed(transform)
-        new.half_u = self.half_u
-        new.half_v = self.half_v
+        new.width = self.width
+        new.height = self.height
         return new

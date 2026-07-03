@@ -65,9 +65,9 @@ def test_retroreflection_survives_roll_about_optical_axis(phi):
 
 def test_finite_roof_panels_are_actually_hit():
     """The example's rectangular panels are large enough to catch both bounces."""
-    a = Element(Rectangle((0.0, 0.495, 1.505), 0.6, 0.7).rotate_u(3 * np.pi / 4),
+    a = Element(Rectangle((0.0, 0.495, 1.505), 1.2, 1.4).rotate_u(3 * np.pi / 4),
                 Reflector("raw_gold"))
-    b = Element(Rectangle((0.0, -0.495, 1.505), 0.6, 0.7).rotate_u(-3 * np.pi / 4),
+    b = Element(Rectangle((0.0, -0.495, 1.505), 1.2, 1.4).rotate_u(-3 * np.pi / 4),
                 Reflector("raw_gold"))
     result = trace(Ray(direction=[0, 0, 1], origin=(0, 0.3, 0), wavelength=1e-6), Compound([a, b]))
     assert len(result.vertices) == 2  # both panels were intersected

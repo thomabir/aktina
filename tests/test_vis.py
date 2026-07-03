@@ -48,7 +48,7 @@ def test_accepts_list_of_traces():
 
 
 def test_surface_kinds_render():
-    disk = Element(Disk((0, 0, 0), radius=0.5), Reflector("raw_gold"))
+    disk = Element(Disk((0, 0, 0), diameter=1.0), Reflector("raw_gold"))
     result = trace(Ray(direction=[0, 0, -1], origin=(0, 0, 3), wavelength=1e-6), [disk])
     scene = build_render_scene(result, [disk])
     assert len(scene.triangle_data) > 0
