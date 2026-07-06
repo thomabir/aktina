@@ -83,16 +83,6 @@ from .analysis import (
     stokes,
 )
 
-
-def mirror(material="raw_gold", center=(0.0, 0.0, 0.0), n=None, v=None):
-    """Flat mirror element: a Plane bound to a Reflector of the named `material`.
-
-    Facing +z (normal) by default. Pass `n` (facing) and optionally `v`
-    (up-reference) to spawn it facing another way, or orient it after spawn with
-    the rotate verbs."""
-    return Element(Plane(center, n=n, v=v), Reflector(material))
-
-
 __all__ = [
     "Plane", "Disk", "Rectangle", "Surface", "Transform", "Transformable",
     "Frame", "Vec3", "Point", "Direction", "Normal",
@@ -102,7 +92,6 @@ __all__ = [
     "reflect", "refract", "sp_frame", "jones3_mat",
     "Element", "Compound", "Detector", "Ray", "TraceResult", "flatten_elements",
     "detector", "frame_from_up", "to_2x2", "trace",
-    "mirror",
     "jones_singular_values", "diattenuation", "retardance", "ellipsometric_params",
     "apply_jones", "stokes", "ellipse",
 ]

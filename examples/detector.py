@@ -1,47 +1,39 @@
-"""Beam-walk a straightened Z onto a detector, reading shear and pointing.
-
-A +z beam is folded to +x by mirror M1, then back to +z by the parallel mirror
-M2, both at a nominal 45-degree angle of incidence, and lands on a detector
-facing the beam. With the mirrors nominal the beam arrives centered and on-axis,
-so shear and pointing are zero. Each mirror sits on a tip/tilt mount whose two
-knobs rotate it about the mirror's own in-plane axes, `rotate_u` and `rotate_v`,
-which is why a 45-degree mirror must be adjusted in its local frame rather than
-the lab's. The adjustments walk the landing spot (shear) and the arrival angle
-(pointing), both read out at the detector.
-"""
 import numpy as np
-from aktina import Ray, mirror, detector, trace
+from aktina import Element, Point, Ray, Disk, Reflector, trace, detector
 from aktina.vis import show
 
-
-def tiptilt_mirror(center, tip=0.0, tilt=0.0):
-    """A gold fold mirror on a tip/tilt mount, spawned facing +z at `center`.
-
-    `tip` rotates about the mirror's own u-axis and `tilt` about its v-axis
-    (`rotate_u`/`rotate_v`), pivoting at its center, so a mirror already tilted to
-    45 degrees still tips and tilts about its own face. All radians."""
-    return mirror(center=center).rotate_u(tip).rotate_v(tilt)
+def gold_mirror(center, diameter=1):
+    return Element(Disk(center, diameter), Reflector("raw_gold"))
 
 L1, L2, L3 = 2.0, 2.0, 2.0
 
+DEG = np.pi / 180.0
 
-def z_fold(m1=(0.0, 0.0), m2=(0.0, 0.0)):
-    """The two-mirror Z plus detector for the given (tip, tilt) of M1 and M2.
+# tip/tilt commands
+M1_NOD, M1_YAW = 0 * DEG, 1 * DEG
+M2_YAW, M2_NOD = 0 * DEG, 0 * DEG
 
-    Each mirror is set to its nominal 45-degree fold with a local `rotate_v`, on
-    top of the mount's (tip, tilt) knobs."""
-    M1 = tiptilt_mirror((0.0, 0.0, L1), *m1).rotate_v(3 * np.pi / 4)
-    M2 = tiptilt_mirror((L2, 0.0, L1), *m2).rotate_v(-np.pi / 4)
-    DET = detector(center=(L2, 0.0, L1 + L3), width=4.0, height=4.0)
-    return [M1, M2, DET]
+# mirrors in nominal positions
+M1 = gold_mirror((0.0, 0.0, L1)).rotate_v(3 * np.pi / 4)
+M2 = gold_mirror((L2, 0.0, L1)).rotate_v(-np.pi / 4)
 
+# adjust the mirrors
+M1 = M1.rotate_u(M1_NOD).rotate_v(M1_YAW)
+M2 = M2.rotate_u(M2_NOD).rotate_v(M2_YAW)
 
-mrad = 1e-3
-elements = z_fold(m1=(10 * mrad, 20 * mrad), m2=(0 * mrad, 0 * mrad))
+# detector to record shear and pointing
+DET = detector(center=(L2, 0.0, L1 + L3), width=4.0, height=4.0)
+
+elements = [M1, M2, DET]
+
 result = trace(Ray(direction=[0, 0, 1], wavelength=1e-6), elements)
 
-print("shear (u, v)         :", np.round(result.shear, 6))
-print("pointing (u, v) [mrad]:", np.round(result.pointing / mrad, 4))
+print("shear (u, v)         :", result.shear, 6)
+print("pointing (u, v) (deg):", result.pointing / DEG)
+
+# print normal vectors of all mirrors
+for i, element in enumerate(elements[:-1]):
+    print(f"Mirror {i+1} normal:", element.surface.normal)
 
 # Linear input field transverse to the +z start (vertical, along world up +y).
 e_in = np.array([0.0, 1.0, 0.0])

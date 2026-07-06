@@ -13,37 +13,28 @@ from aktina import Compound, Element, Point, Ray, Rectangle, Reflector, trace
 from aktina.vis import show
 
 
-def gold_mirror(center, tilt, ridge=1.2, slope=1.4):
-    """A rectangular gold mirror at `center`, spawned facing +z then tilted about
-    its own u-axis (the ridge edge, along x) by `tilt` [rad]."""
-    surface = Rectangle(center, width=ridge, height=slope).rotate_u(tilt)
-    return Element(surface, Reflector("raw_gold"))
+def gold_mirror(center, width=1.0, height=1.0):
+    return Element(Rectangle(center, width=width, height=height), Reflector("raw_gold"))
 
 
-def roof_retroreflector():
-    """Two perpendicular mirrors forming a roof, ridge along x through (0, 0, 1.505).
-
-    Spawned facing +z, a local `rotate_u` of +135 deg tilts one to face (0, -1, -1)
-    and -135 deg tilts the other to face (0, 1, -1). The two are perpendicular, each
-    at 45 deg to the beam. `s` offsets each center so its inner edge sits on the
-    ridge."""
-    s = 0.495   # (slope / 2) * cos(45 deg)
-    a = gold_mirror((0.0,  s, 1.505),  3 * np.pi / 4)
-    b = gold_mirror((0.0, -s, 1.505), -3 * np.pi / 4)
-    return Compound([a, b])
+width = 1.4
+height = 1.2
+angle = np.deg2rad(20)
 
 
-# The ridge is perpendicular to the +z beam, so retroreflection survives any roll
-# of the assembly about the optical (z) axis. A global rotate_z rolls the whole
-# compound as one body about the lab z-axis; the exit stays -z.
-angle = np.deg2rad(20.0)
-assembly = roof_retroreflector().rotate_z(angle)
+# Assemble the retroreflector from two mirrors, in a roof configuration
+s = (width/2) * np.cos(np.pi/4)  # half the mirror width projected onto y
+a = gold_mirror((s, 0, 2), width=width, height=height).rotate_v(-3 * np.pi / 4)
+b = gold_mirror((-s, 0, 2), width=width, height=height).rotate_v(+3 * np.pi / 4)
+assembly = Compound([a, b]).rotate_n(angle)  # roll the whole compound about its optical axis
 
-start = Point(0.0, 0.3, 0.0)
+start = Point(0.5, 0, 0)
 result = trace(Ray(direction=[0, 0, 1], origin=start, wavelength=1e-6), assembly)
 print("k_in :", np.round(result.kin, 6))
 print("k_out:", np.round(result.kout, 6))
 
-e_in = np.array([0.0, 1.0, 0.0])
+# input field
+# e_in = np.array([0, 1, 0]) # linear
+e_in = np.array([1, 1j, 0]) / np.sqrt(2.0) # circular
 
 show(result, assembly, e_in=e_in)
