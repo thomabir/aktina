@@ -13,15 +13,15 @@ import numpy as np
 from .geometry import (
     Direction,
     Frame,
+    Plane,
     Point,
     Rectangle,
     Surface,
-    Transform,
     Transformable,
     normalize,
     perp,
 )
-from .materials import Absorber, Incidence, Interaction
+from .materials import Absorber, Incidence, Interaction, Reflector
 
 
 @dataclass
@@ -45,15 +45,16 @@ class Ray:
 class Element(Transformable):
     """A surface bound to an interaction. The unit a ray hits.
 
-    Its pose is the surface's own: `local_frame` returns `surface.frame`, so the
-    local verbs act about the surface's own triad, pivoting at its center. The
-    pose is carried rigidly through `transformed`, so it always tracks the
-    surface's current orientation."""
+    Its pose is the surface's own: `pose` returns `surface.frame`, so the local
+    methods act about the surface's own triad, pivoting at its center. The pose is
+    carried rigidly through `_moved`, so it always tracks the surface's current
+    orientation."""
 
     surface: Surface
     interaction: Interaction
 
-    def local_frame(self) -> Frame:
+    @property
+    def pose(self) -> Frame:
         return self.surface.frame
 
     def interact(self, ray: Ray) -> list[Ray]:
@@ -81,8 +82,8 @@ class Element(Transformable):
             for b in branches
         ]
 
-    def transformed(self, transform: Transform) -> Element:
-        return Element(self.surface.transformed(transform), self.interaction)
+    def _moved(self, M: np.ndarray) -> Element:
+        return Element(self.surface._moved(M), self.interaction)
 
 
 class Detector(Element):
@@ -92,13 +93,13 @@ class Detector(Element):
     the detector to its `TraceResult` so `shear` and `pointing` can be read back.
     Subclassing
     `Element` reuses the intersect/incidence machinery; only the measurement
-    readout and the type-preserving `transformed` are added."""
+    readout and the type-preserving `_moved` are added."""
 
     def __init__(self, surface: Rectangle):
         super().__init__(surface, Absorber())
 
-    def transformed(self, transform: Transform) -> Detector:
-        return Detector(self.surface.transformed(transform))
+    def _moved(self, M: np.ndarray) -> Detector:
+        return Detector(self.surface._moved(M))
 
     def measure(self, ray: Ray):
         """`(shear, pointing)` for a ray landing on this detector.
@@ -124,8 +125,18 @@ def detector(center=(0.0, 0.0, 0.0), width=1.0, height=1.0, n=None, v=None) -> D
     extents along u/v.
 
     `shear` reads out in (u, v) and `pointing` as tilt off the normal, also in
-    (u, v). Orient at spawn with `n`/`v` or after with the rotate verbs."""
+    (u, v). Orient at spawn with `n`/`v` or after with the rotate methods."""
     return Detector(Rectangle(center, width, height, n=n, v=v))
+
+
+def mirror(material="raw_gold", center=(0.0, 0.0, 0.0), n=None, v=None) -> Element:
+    """A reflecting `Element`: an infinite `Plane` at `center` backed by a
+    `Reflector` of the named `material`.
+
+    Spawns facing +z; orient at spawn with `n`/`v` or after with the rotate
+    methods. One-sided like every `Reflector`: only the front (normal-facing) side
+    reflects."""
+    return Element(Plane(center, n=n, v=v), Reflector(material))
 
 
 @dataclass
@@ -134,12 +145,12 @@ class Compound(Transformable):
 
     Children are `Element`s or nested `Compound`s, so the tree can describe a
     breadboard of optical components, each component a small assembly of mirrors.
-    `transformed` pushes one rigid transform to every child, rotating and
+    `_moved` pushes one rigid transform to every child, rotating and
     translating the whole assembly together. `elements` flattens the tree
     depth-first into the sequential list the tracer and renderer consume.
 
     Having no surface of its own, the assembly carries a `frame` (default: the lab
-    frame at the origin) so the local verbs act about its own axes. The idiom is
+    frame at the origin) so the local methods act about its own axes. The idiom is
     to author at the origin lab-aligned, then orient and place."""
 
     children: list
@@ -149,12 +160,13 @@ class Compound(Transformable):
         if self.frame is None:
             self.frame = Frame()
 
-    def local_frame(self) -> Frame:
+    @property
+    def pose(self) -> Frame:
         return self.frame
 
-    def transformed(self, transform: Transform) -> Compound:
-        return Compound([child.transformed(transform) for child in self.children],
-                        self.frame.transformed(transform) if self.frame else None)
+    def _moved(self, M: np.ndarray) -> Compound:
+        return Compound([child._moved(M) for child in self.children],
+                        self.frame._moved(M) if self.frame else None)
 
     @property
     def elements(self) -> list[Element]:

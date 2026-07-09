@@ -8,7 +8,7 @@ at the ends, in frames you choose.
 
 ## Layers
 
-- `geometry`: shapes and rigid poses (`Surface`, `Plane`, `Disk`, `Rectangle`, `Frame`, `Transform`)
+- `geometry`: shapes and rigid poses (`Surface`, `Plane`, `Disk`, `Rectangle`, `Frame`)
 - `materials`: named refractive-index materials (`register_material`, `index_of`) and field physics at a surface (`Interaction`, `Reflector`, `fresnel_coeffs`)
 - `core`: rays, elements, and the sequential tracer (`Ray`, `Element`, `trace`)
 - `vis`: interactive 3D viewer of a trace (`build_render_scene`, `show`)
@@ -49,7 +49,7 @@ for wl in [500e-9, 1e-6, 10e-6]:
 A body spawns lab-aligned, `(u, v, n) = (x, y, z)`, stored as a rigid pose.
 There is no angle argument at spawn, which would be ambiguous; pass a facing
 normal `n` (and optionally an up-reference `v`) instead, or orient with the
-verbs below. Every verb returns a moved copy and chains.
+methods below. Each returns a moved copy and chains.
 
 | | translate | rotate |
 | --- | --- | --- |
@@ -57,12 +57,11 @@ verbs below. Every verb returns a moved copy and chains.
 | **local** (own `u`/`v`/`n` axes) | `move_u/v/n`, `move_uvn` | `rotate_u/v/n` |
 
 Both rotate families turn the body in place, pivoting at its center; they differ
-only in which axes they turn about. A local verb is the same transform as its
-global twin, expressed in the body's own frame. Each rotate verb
-is a single axis, so a chain like `.rotate_u(a).rotate_v(b)` states its order
-outright and never hides a non-commuting composition in a triple. The idiom is to
-author a body at the origin, orient it there with local rotates, then move it
-into place:
+only in which axis they turn about, a lab axis or one of the body's own. Each
+rotate is a single axis, so a chain like `.rotate_u(a).rotate_v(b)` states its
+order outright and never hides a non-commuting composition in a triple. The idiom
+is to author a body at the origin, orient it there with local rotates, then move
+it into place:
 
 ```python
 from aktina import mirror

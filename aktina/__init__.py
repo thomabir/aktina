@@ -11,8 +11,8 @@ Conventions:
 
 Layers:
   - geometry: typed vectors (Point, Direction, Normal), shapes, and rigid poses
-    (Surface, Plane, Disk, Rectangle, Frame, Transform) with fluent global/local
-    move_ and rotate_ verbs (Transformable)
+    (Surface, Plane, Disk, Rectangle, Frame) with fluent global/local move_ and
+    rotate_ methods (Transformable)
   - materials: named refractive-index materials (register_material, index_of) and
     field physics at a surface (Interaction, Reflector, fresnel_coeffs)
   - core: rays, elements, compound objects, and the sequential tracer
@@ -37,13 +37,14 @@ from .geometry import (
     Point,
     Rectangle,
     Surface,
-    Transform,
     Transformable,
     Vec3,
     frame_matrix,
     normalize,
     perp,
     plane_hit,
+    rotation,
+    translation,
 )
 from .materials import (
     Absorber,
@@ -70,6 +71,7 @@ from .core import (
     detector,
     flatten_elements,
     frame_from_up,
+    mirror,
     to_2x2,
     trace,
 )
@@ -84,14 +86,15 @@ from .analysis import (
 )
 
 __all__ = [
-    "Plane", "Disk", "Rectangle", "Surface", "Transform", "Transformable",
+    "Plane", "Disk", "Rectangle", "Surface", "Transformable",
     "Frame", "Vec3", "Point", "Direction", "Normal",
+    "translation", "rotation",
     "frame_matrix", "normalize", "perp", "plane_hit",
     "Absorber", "Branch", "Incidence", "Interaction", "Reflector", "fresnel_coeffs",
     "ConstantIndex", "TabulatedIndex", "register_material", "index_of",
     "reflect", "refract", "sp_frame", "jones3_mat",
     "Element", "Compound", "Detector", "Ray", "TraceResult", "flatten_elements",
-    "detector", "frame_from_up", "to_2x2", "trace",
+    "detector", "mirror", "frame_from_up", "to_2x2", "trace",
     "jones_singular_values", "diattenuation", "retardance", "ellipsometric_params",
     "apply_jones", "stokes", "ellipse",
 ]

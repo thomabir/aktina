@@ -2,17 +2,18 @@ import numpy as np
 import pytest
 
 from aktina import (
-    Direction, Disk, Frame, Normal, Plane, Point, Rectangle, Transform,
-    frame_matrix, plane_hit,
+    Direction, Disk, Frame, Normal, Plane, Point, Rectangle,
+    frame_matrix, plane_hit, rotation,
 )
 
 
 # ---------- typed vectors ----------
 
-def test_point_rotates_itself_like_transform_point():
+def test_point_rotates_itself_like_the_rotation_matrix():
     angle = np.pi / 5
     p = Point(0.0, 0.3, 0.0).rotate_x(angle)
-    assert np.allclose(p, Transform.rotation((1, 0, 0), angle).point((0.0, 0.3, 0.0)))
+    expected = (rotation((1, 0, 0), angle) @ (0.0, 0.3, 0.0, 1.0))[:3]
+    assert np.allclose(p, expected)
     assert isinstance(p, Point)
 
 
@@ -118,22 +119,22 @@ def test_rotations_do_not_commute_and_order_is_explicit():
     assert not np.allclose(forward.frame.M, reverse.frame.M)
 
 
-# ---------- Transform engine ----------
+# ---------- transform builders ----------
 
-def test_transform_rotation_about_pivot_keeps_pivot_fixed():
+def test_rotation_about_pivot_keeps_pivot_fixed():
     pivot = (2.0, 0.0, 0.0)
-    assert np.allclose(Transform.rotation((0, 0, 1), 1.1).about(pivot).point(pivot), pivot)
+    M = rotation((0, 0, 1), 1.1, about=pivot)
+    assert np.allclose((M @ (*pivot, 1.0))[:3], pivot)
 
 
-def test_transform_rotation_maps_normal():
-    T = Transform.rotation((1, 0, 0), np.pi / 2)
-    assert np.allclose(T.normal((0, 0, 1)), (0, -1, 0))
+def test_rotation_defaults_to_pivoting_at_the_origin():
+    M = rotation((0, 0, 1), np.pi / 2)
+    assert np.allclose((M @ (0.0, 0.0, 0.0, 1.0))[:3], (0, 0, 0))
+    assert np.allclose((M @ (1.0, 0.0, 0.0, 1.0))[:3], (0, 1, 0))
 
 
-def test_transform_then_and_inverse():
-    T = Transform.translation((1, 2, 3)).then(Transform.rotation((0, 0, 1), np.pi / 2))
-    assert np.allclose(T.point((0, 0, 0)), (-2, 1, 3))
-    assert np.allclose(T.then(T.inverse()).point((5, 6, 7)), (5, 6, 7))
+def test_rotation_maps_a_normal():
+    assert np.allclose(Normal(0, 0, 1).rotate_x(np.pi / 2), (0, -1, 0))
 
 
 # ---------- Frame pose ----------
@@ -145,17 +146,17 @@ def test_frame_pose_columns_are_triad_and_origin():
     assert np.allclose(f.M[:3, 3], (1, 2, 3))
 
 
-def test_frame_transformed_premultiplies_the_pose():
+def test_frame_moved_premultiplies_the_pose():
     f = Frame((0, 0, 5))
-    T = Transform.rotation((1, 0, 0), np.pi / 2)
-    assert np.allclose(f.transformed(T).M, T.matrix @ f.M)
+    M = rotation((1, 0, 0), np.pi / 2)
+    assert np.allclose(f._moved(M).M, M @ f.M)
 
 
-def test_frame_to_lab_pivots_at_origin_about_local_axis():
+def test_local_rotate_turns_about_the_frames_own_axis():
     f = Frame((1, 2, 3), frame_matrix(n=(1, 0, 0)))
-    T = f.to_lab(Transform.rotation((0, 0, 1), 0.7))
-    assert np.allclose(T.point(f.origin), f.origin)     # pivots at the frame origin
-    assert np.allclose(T.direction(f.z), f.z)           # rotates about the frame's own z
+    turned = f.rotate_n(0.7)
+    assert np.allclose(turned.origin, f.origin)         # pivots at the frame origin
+    assert np.allclose(turned.z, f.z)                   # rotates about the frame's own z
 
 
 # ---------- surface intersection ----------
