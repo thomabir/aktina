@@ -3,7 +3,7 @@ import pytest
 
 from aktina import (
     Direction, Disk, Frame, Normal, Plane, Point, Rectangle,
-    frame_matrix, plane_hit, rotation,
+    plane_hit, rotation, rotation_matrix,
 )
 
 
@@ -43,11 +43,11 @@ def test_point_rotates_about_the_lab_origin():
 
 # ---------- spawning orientation from (n, v) ----------
 
-def test_frame_matrix_default_is_identity():
-    assert np.allclose(frame_matrix(), np.eye(3))
+def test_rotation_matrix_default_is_identity():
+    assert np.allclose(rotation_matrix(), np.eye(3))
 
 
-def test_spawn_facing_normal_orients_the_triad():
+def test_spawn_facing_normal_orients_the_axes():
     # n primary; v projected perpendicular to it. Facing +x with up +z.
     r = Rectangle(n=(1, 0, 0), v=(0, 0, 1))
     assert np.allclose(r.normal, (1, 0, 0))
@@ -104,7 +104,7 @@ def test_global_and_local_rotate_differ_only_in_axis_off_origin():
 def test_local_and_global_agree_at_the_origin():
     a = Rectangle((0, 0, 0)).rotate_x(0.7)
     b = Rectangle((0, 0, 0)).rotate_u(0.7)
-    assert np.allclose(a.frame.M, b.frame.M)                 # same pose at the origin
+    assert np.allclose(a.frame.M, b.frame.M)                 # same frame at the origin
 
 
 def test_local_move_is_along_the_bodys_own_axis():
@@ -137,23 +137,23 @@ def test_rotation_maps_a_normal():
     assert np.allclose(Normal(0, 0, 1).rotate_x(np.pi / 2), (0, -1, 0))
 
 
-# ---------- Frame pose ----------
+# ---------- Frame ----------
 
-def test_frame_pose_columns_are_triad_and_origin():
-    f = Frame((1, 2, 3), frame_matrix(n=(1, 0, 0)))
+def test_frame_columns_are_axes_and_origin():
+    f = Frame((1, 2, 3), rotation_matrix(n=(1, 0, 0)))
     assert np.allclose(f.origin, (1, 2, 3))
-    assert np.allclose(f.z, (1, 0, 0))                       # normal is the pose z column
+    assert np.allclose(f.z, (1, 0, 0))                       # normal is the frame z column
     assert np.allclose(f.M[:3, 3], (1, 2, 3))
 
 
-def test_frame_moved_premultiplies_the_pose():
+def test_frame_moved_premultiplies_the_matrix():
     f = Frame((0, 0, 5))
     M = rotation((1, 0, 0), np.pi / 2)
     assert np.allclose(f._moved(M).M, M @ f.M)
 
 
 def test_local_rotate_turns_about_the_frames_own_axis():
-    f = Frame((1, 2, 3), frame_matrix(n=(1, 0, 0)))
+    f = Frame((1, 2, 3), rotation_matrix(n=(1, 0, 0)))
     turned = f.rotate_n(0.7)
     assert np.allclose(turned.origin, f.origin)         # pivots at the frame origin
     assert np.allclose(turned.z, f.z)                   # rotates about the frame's own z

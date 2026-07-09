@@ -1,25 +1,24 @@
 """
-Geometry: vectors, poses, transforms, and surfaces.
+Geometry: vectors, frames, transforms, and surfaces.
 
-A Surface is pure geometry (where it is, which way it faces); the physics of
-the ray interaction lives in the materials layer.
+A Surface is geometry only: where it is and which way it faces. The ray physics
+is in the materials layer.
 
-Every body stores its pose as a 4x4 homogeneous matrix M: the top-left 3x3
-holds the body's right-handed triad [u | v | n] in lab coordinates, the last
-column its center. A new body has M = I, so (u, v, n) = (x, y, z) at the
-origin. Orient it at spawn with a facing normal `n` (and optionally an
-up-reference `v`), or afterwards with the move/rotate methods on `Transformable`.
+A frame is a position and an orientation. A frame is stored as a 4x4 matrix M. M
+maps body coordinates to lab coordinates. Columns 0 to 2 of M are the body axes
+x, y, z, written in lab coordinates. Column 3 is the origin. A new body has
+M = I, so its axes are the lab axes and its origin is the lab origin. Set the
+orientation at spawn with a facing normal n, and an optional up reference v. Set
+it later with the move and rotate methods on Transformable.
 
-The move/rotate methods are the whole rigid-body engine, and reduce to two moves:
-`slide` translates along an axis, `turn` rotates about an axis through the body's
-own center. The global methods name a lab axis, the local ones name one of the
-body's own axes (`pose.x/y/z`); both feed the single primitive `_moved`, which
-applies a lab-frame 4x4 transform to the pose.
+The move and rotate methods each move a body by one 4x4 transform. A global
+method uses the lab axes. A local method uses the body axes x, y, z. A move
+slides the body along an axis. A rotate turns the body about an axis through its
+origin.
 
-Point, Direction, and Normal are typed vectors; each transforms under its own
-affine law.
+Point, Direction, and Normal are typed vectors. Each transforms by its own rule.
 
-Implemented surfaces are flat: Plane, Disk, and Rectangle. New shapes subclass
+The surfaces are flat: Plane, Disk, Rectangle. Add a shape by subclassing
 Surface.
 """
 
@@ -33,22 +32,23 @@ import numpy as np
 
 
 def normalize(v):
+    """Scale v to unit length."""
     v = np.asarray(v, dtype=float)
     return v / np.linalg.norm(v)
 
 
 def perp(k):
-    """Some unit vector perpendicular to `k`."""
+    """A unit vector perpendicular to k."""
     ref = np.array([1.0, 0.0, 0.0]) if abs(k[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
     return normalize(np.cross(k, ref))
 
 
-def frame_matrix(n=None, v=None):
-    """Orientation matrix R = [u | v | n] from a facing normal and up-reference.
+def rotation_matrix(n=None, v=None):
+    """The 3x3 rotation matrix R with columns u, v, n.
 
-    `n` defaults to +z, `v` to +y. `v` is projected perpendicular to `n` and
-    normalized; u = v x n completes the right-handed triad. If `v` is parallel
-    to `n`, an arbitrary transverse axis is used instead."""
+    n is the facing axis; it defaults to +z. v is the up reference; it defaults
+    to +y. v is made perpendicular to n and normalized. u = v x n completes the
+    right-handed set. If v is parallel to n, a perpendicular axis is used."""
     n = np.array([0.0, 0.0, 1.0]) if n is None else normalize(n)
     v = np.array([0.0, 1.0, 0.0]) if v is None else np.asarray(v, dtype=float)
     v = v - (v @ n) * n
@@ -57,19 +57,16 @@ def frame_matrix(n=None, v=None):
     return np.column_stack([u, v, n])
 
 
-# --- rigid transforms as 4x4 homogeneous matrices ---
-
-
 def translation(t):
-    """Pure translation by `t`."""
+    """The 4x4 matrix that translates by t."""
     m = np.eye(4)
     m[:3, 3] = np.asarray(t, dtype=float)
     return m
 
 
 def rotation(axis, angle, about=(0.0, 0.0, 0.0)):
-    """Right-handed rotation by `angle` [rad] about `axis`, pivoting at `about`
-    (the origin by default)."""
+    """The 4x4 matrix that rotates by angle radians about axis. It pivots at
+    about, which defaults to the origin."""
     a = normalize(axis)
     c, s = np.cos(angle), np.sin(angle)
     K = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
@@ -82,99 +79,90 @@ def rotation(axis, angle, about=(0.0, 0.0, 0.0)):
 
 class Transformable(ABC):
     """Move and rotate methods. Each returns a moved copy, so calls chain:
-    `mirror.rotate_v(a).move_z(2)`. Angles are in radians.
+    mirror.rotate_v(a).move_z(2). Angles are in radians.
 
-    A move slides the body along an axis; a rotate turns it about an axis through
-    its own center. The global methods (`move_x/y/z/xyz`, `rotate_x/y/z`) use the
-    lab axes; the local ones (`move_u/v/n/uvn`, `rotate_u/v/n`) use the body's own
-    axes (`pose.x/y/z`). The two families are the same operation and differ only in
-    the axis they name.
+    A move slides the body along an axis. A rotate turns the body about an axis
+    through its origin. The global methods (move_x/y/z/xyz, rotate_x/y/z) use the
+    lab axes. The local methods (move_u/v/n/uvn, rotate_u/v/n) use the body axes
+    x, y, z.
 
-    Typical use: orient a body at the origin with local rotates, then move it into
-    place. Subclasses implement `_moved` and, if they carry a pose, `pose`."""
+    Author a body at the origin, set its orientation there with the local
+    rotates, then move it into place. A subclass overrides `frame` with its own
+    coordinate frame and implements `_moved`."""
+
+    @property
+    def frame(self) -> "Frame":
+        """The body's coordinate frame. The lab frame unless a subclass overrides it."""
+        return Frame()
 
     @abstractmethod
     def _moved(self, M: np.ndarray) -> Self:
-        """A copy of this object moved by the lab-frame 4x4 transform `M`."""
+        """A copy of this object moved by the lab-frame 4x4 transform M."""
         ...
 
-    @property
-    def pose(self) -> "Frame":
-        """The body's own axes and center: the frame the local methods use and
-        every rotate pivots at. The lab frame unless overridden."""
-        return Frame()
-
-    def slide(self, direction, d) -> Self:
-        """Move a distance `d` along the lab-frame `direction`."""
-        return self._moved(translation(d * normalize(direction)))
-
-    def turn(self, axis, angle) -> Self:
-        """Rotate by `angle` about `axis`, pivoting at the body's own center."""
-        return self._moved(rotation(axis, angle, about=self.pose.origin))
-
     def move_x(self, d) -> Self:
-        return self.slide((1.0, 0.0, 0.0), d)
+        return self._moved(translation((d, 0.0, 0.0)))
 
     def move_y(self, d) -> Self:
-        return self.slide((0.0, 1.0, 0.0), d)
+        return self._moved(translation((0.0, d, 0.0)))
 
     def move_z(self, d) -> Self:
-        return self.slide((0.0, 0.0, 1.0), d)
+        return self._moved(translation((0.0, 0.0, d)))
 
     def move_xyz(self, dx, dy, dz) -> Self:
         return self._moved(translation((dx, dy, dz)))
 
     def rotate_x(self, angle) -> Self:
-        return self.turn((1.0, 0.0, 0.0), angle)
+        return self._moved(rotation((1.0, 0.0, 0.0), angle, about=self.frame.origin))
 
     def rotate_y(self, angle) -> Self:
-        return self.turn((0.0, 1.0, 0.0), angle)
+        return self._moved(rotation((0.0, 1.0, 0.0), angle, about=self.frame.origin))
 
     def rotate_z(self, angle) -> Self:
-        return self.turn((0.0, 0.0, 1.0), angle)
+        return self._moved(rotation((0.0, 0.0, 1.0), angle, about=self.frame.origin))
 
     def move_u(self, d) -> Self:
-        return self.slide(self.pose.x, d)
+        return self._moved(translation(d * self.frame.x))
 
     def move_v(self, d) -> Self:
-        return self.slide(self.pose.y, d)
+        return self._moved(translation(d * self.frame.y))
 
     def move_n(self, d) -> Self:
-        return self.slide(self.pose.z, d)
+        return self._moved(translation(d * self.frame.z))
 
     def move_uvn(self, du, dv, dn) -> Self:
-        p = self.pose
-        return self._moved(translation(du * p.x + dv * p.y + dn * p.z))
+        f = self.frame
+        return self._moved(translation(du * f.x + dv * f.y + dn * f.z))
 
     def rotate_u(self, angle) -> Self:
-        return self.turn(self.pose.x, angle)
+        return self._moved(rotation(self.frame.x, angle, about=self.frame.origin))
 
     def rotate_v(self, angle) -> Self:
-        return self.turn(self.pose.y, angle)
+        return self._moved(rotation(self.frame.y, angle, about=self.frame.origin))
 
     def rotate_n(self, angle) -> Self:
-        return self.turn(self.pose.z, angle)
+        return self._moved(rotation(self.frame.z, angle, about=self.frame.origin))
 
 
 class Vec3(Transformable):
-    """A 3-vector that knows how it transforms.
+    """A 3-vector that transforms by its own rule.
 
-    `Point` translates, `Direction` ignores translation, `Normal` uses the
-    inverse-transpose. All are array-compatible, and arithmetic returns plain
-    ndarrays. Their pose is the lab frame, so their local and global methods
-    coincide and pivot at the origin."""
+    Point translates. Direction ignores translation. Normal uses the inverse
+    transpose. All act like numpy arrays, and arithmetic returns plain ndarrays.
+    Their frame is the lab frame, so their local and global methods are the same
+    and pivot at the origin."""
 
     def __init__(self, x, y=None, z=None):
         a = np.asarray(x, dtype=float) if y is None else np.array([x, y, z], dtype=float)
         self._a = self._condition(np.reshape(a, (3,)))
 
     @staticmethod
-    def _condition(a):
-        return a
+    def _condition(v):
+        return v
 
     @abstractmethod
     def _moved(self, M: np.ndarray) -> Vec3:
-        """A copy of this vector under its own affine law."""
+        """A copy of this vector under its own rule."""
         ...
 
     def __array__(self, dtype=None, copy=None):
@@ -224,14 +212,14 @@ class Vec3(Transformable):
 
 
 class Point(Vec3):
-    """A position; translation applies."""
+    """A position. Translation applies."""
 
     def _moved(self, M: np.ndarray) -> Point:
         return Point((M @ np.append(self._a, 1.0))[:3])
 
 
 class Direction(Vec3):
-    """A direction; unit length, unaffected by translation."""
+    """A direction. Unit length. Translation does not apply."""
 
     _condition = staticmethod(normalize)
 
@@ -240,7 +228,7 @@ class Direction(Vec3):
 
 
 class Normal(Vec3):
-    """A surface normal; unit length, transforms by the inverse-transpose."""
+    """A surface normal. Unit length. Transforms by the inverse transpose."""
 
     _condition = staticmethod(normalize)
 
@@ -249,13 +237,16 @@ class Normal(Vec3):
 
 
 class Frame(Transformable):
-    """A pose: a 4x4 matrix M mapping local to lab coordinates. The top-left
-    3x3 holds the axes [x | y | z], the last column the origin. Defaults to
-    the lab frame (M = I)."""
+    """A frame: a position and an orientation, stored as a 4x4 matrix M.
 
-    def __init__(self, origin=(0.0, 0.0, 0.0), R=None, matrix=None):
-        if matrix is not None:
-            self.M = np.asarray(matrix, dtype=float)
+    M maps body coordinates to lab coordinates. Columns 0 to 2 are the body axes
+    x, y, z. Column 3 is the origin. The default is the lab frame, M = I.
+
+    Build M from an origin and a 3x3 rotation matrix R, or pass a full 4x4 M."""
+
+    def __init__(self, origin=(0.0, 0.0, 0.0), R=None, M=None):
+        if M is not None:
+            self.M = np.asarray(M, dtype=float)
             return
         self.M = np.eye(4)
         if R is not None:
@@ -264,11 +255,12 @@ class Frame(Transformable):
 
     @classmethod
     def facing(cls, origin=(0.0, 0.0, 0.0), n=None, v=None) -> Frame:
-        """A pose at `origin` facing `n`, with up-reference `v` (`frame_matrix`)."""
-        return cls(origin, frame_matrix(n, v))
+        """A frame at origin, facing n, with up reference v. See rotation_matrix."""
+        return cls(origin, rotation_matrix(n, v))
 
     @property
     def R(self) -> np.ndarray:
+        """The 3x3 rotation matrix (columns x, y, z)."""
         return self.M[:3, :3]
 
     @property
@@ -288,25 +280,26 @@ class Frame(Transformable):
         return Direction(self.M[:3, 2])
 
     @property
-    def pose(self) -> Frame:
+    def frame(self) -> Frame:
         return self
 
     def _moved(self, M: np.ndarray) -> Frame:
-        return Frame(matrix=M @ self.M)
+        return Frame(M=M @ self.M)
 
 
 class Surface(Transformable):
     """A shape a ray can hit.
 
-    Carries a `frame` (its pose) plus any shape extents. Spawns lab-aligned;
-    orient with `n` (facing) and `v` (up-reference), or with the rotate methods.
-    `center`, `u`, `v`, and `normal` are views onto the frame."""
+    A surface has a `frame` and any shape sizes. It spawns aligned with the lab
+    axes. Set its orientation with n and v, or with the rotate methods. center,
+    u, v, and normal read from the frame: u, v, n are the frame axes x, y, z, and
+    center is the frame origin."""
 
-    frame: Frame
+    _frame: Frame
 
     @property
-    def pose(self) -> Frame:
-        return self.frame
+    def frame(self) -> Frame:
+        return self._frame
 
     @property
     def center(self) -> Point:
@@ -330,12 +323,12 @@ class Surface(Transformable):
 
     @abstractmethod
     def intersect(self, origin, direction):
-        """Ray parameter t > 0 of the hit, or None. origin + t*direction."""
+        """Ray parameter t > 0 of the hit, or None. The hit is origin + t*direction."""
         ...
 
     def _moved(self, M: np.ndarray) -> Self:
         new = copy.copy(self)
-        new.frame = self.frame._moved(M)
+        new._frame = self._frame._moved(M)
         return new
 
 
@@ -354,7 +347,7 @@ class Plane(Surface):
     """Infinite flat surface through `point`."""
 
     def __init__(self, point=(0.0, 0.0, 0.0), n=None, v=None):
-        self.frame = Frame.facing(point, n, v)
+        self._frame = Frame.facing(point, n, v)
 
     @property
     def point(self) -> Point:
@@ -371,7 +364,7 @@ class Disk(Surface):
     """Flat disk of `diameter` centered at `center`."""
 
     def __init__(self, center=(0.0, 0.0, 0.0), diameter=1.0, n=None, v=None):
-        self.frame = Frame.facing(center, n, v)
+        self._frame = Frame.facing(center, n, v)
         self.diameter = float(diameter)
 
     def normal_at(self, point):
@@ -386,11 +379,11 @@ class Disk(Surface):
 
 
 class Rectangle(Surface):
-    """Flat rectangle centered at `center`, spans `width` along u and `height`
+    """Flat rectangle centered at `center`, spanning `width` along u and `height`
     along v."""
 
     def __init__(self, center=(0.0, 0.0, 0.0), width=1.0, height=1.0, n=None, v=None):
-        self.frame = Frame.facing(center, n, v)
+        self._frame = Frame.facing(center, n, v)
         self.width = float(width)
         self.height = float(height)
 

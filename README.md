@@ -8,7 +8,7 @@ at the ends, in frames you choose.
 
 ## Layers
 
-- `geometry`: shapes and rigid poses (`Surface`, `Plane`, `Disk`, `Rectangle`, `Frame`)
+- `geometry`: shapes and rigid frames (`Surface`, `Plane`, `Disk`, `Rectangle`, `Frame`)
 - `materials`: named refractive-index materials (`register_material`, `index_of`) and field physics at a surface (`Interaction`, `Reflector`, `fresnel_coeffs`)
 - `core`: rays, elements, and the sequential tracer (`Ray`, `Element`, `trace`)
 - `vis`: interactive 3D viewer of a trace (`build_render_scene`, `show`)
@@ -46,7 +46,7 @@ for wl in [500e-9, 1e-6, 10e-6]:
 
 ## Placing and orienting
 
-A body spawns lab-aligned, `(u, v, n) = (x, y, z)`, stored as a rigid pose.
+A body spawns lab-aligned, `(u, v, n) = (x, y, z)`, stored as a rigid frame.
 There is no angle argument at spawn, which would be ambiguous; pass a facing
 normal `n` (and optionally an up-reference `v`) instead, or orient with the
 methods below. Each returns a moved copy and chains.

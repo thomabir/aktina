@@ -45,16 +45,15 @@ class Ray:
 class Element(Transformable):
     """A surface bound to an interaction. The unit a ray hits.
 
-    Its pose is the surface's own: `pose` returns `surface.frame`, so the local
-    methods act about the surface's own triad, pivoting at its center. The pose is
-    carried rigidly through `_moved`, so it always tracks the surface's current
-    orientation."""
+    Its frame is the surface's frame. The local methods act about the surface's
+    own axes and pivot at its center. `_moved` carries the frame, so it always
+    tracks the surface's current orientation."""
 
     surface: Surface
     interaction: Interaction
 
     @property
-    def pose(self) -> Frame:
+    def frame(self) -> Frame:
         return self.surface.frame
 
     def interact(self, ray: Ray) -> list[Ray]:
@@ -154,19 +153,19 @@ class Compound(Transformable):
     to author at the origin lab-aligned, then orient and place."""
 
     children: list
-    frame: Frame | None = None
+    _frame: Frame | None = None
 
     def __post_init__(self):
-        if self.frame is None:
-            self.frame = Frame()
+        if self._frame is None:
+            self._frame = Frame()
 
     @property
-    def pose(self) -> Frame:
-        return self.frame
+    def frame(self) -> Frame:
+        return self._frame
 
     def _moved(self, M: np.ndarray) -> Compound:
         return Compound([child._moved(M) for child in self.children],
-                        self.frame._moved(M) if self.frame else None)
+                        self._frame._moved(M))
 
     @property
     def elements(self) -> list[Element]:

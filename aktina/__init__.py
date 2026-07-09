@@ -10,7 +10,7 @@ Conventions:
   - geometric p = v_in x s, with v_in the incident direction
 
 Layers:
-  - geometry: typed vectors (Point, Direction, Normal), shapes, and rigid poses
+  - geometry: typed vectors (Point, Direction, Normal), shapes, and rigid frames
     (Surface, Plane, Disk, Rectangle, Frame) with fluent global/local move_ and
     rotate_ methods (Transformable)
   - materials: named refractive-index materials (register_material, index_of) and
@@ -39,11 +39,11 @@ from .geometry import (
     Surface,
     Transformable,
     Vec3,
-    frame_matrix,
     normalize,
     perp,
     plane_hit,
     rotation,
+    rotation_matrix,
     translation,
 )
 from .materials import (
@@ -88,8 +88,8 @@ from .analysis import (
 __all__ = [
     "Plane", "Disk", "Rectangle", "Surface", "Transformable",
     "Frame", "Vec3", "Point", "Direction", "Normal",
-    "translation", "rotation",
-    "frame_matrix", "normalize", "perp", "plane_hit",
+    "translation", "rotation", "rotation_matrix",
+    "normalize", "perp", "plane_hit",
     "Absorber", "Branch", "Incidence", "Interaction", "Reflector", "fresnel_coeffs",
     "ConstantIndex", "TabulatedIndex", "register_material", "index_of",
     "reflect", "refract", "sp_frame", "jones3_mat",
