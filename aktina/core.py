@@ -46,7 +46,7 @@ class Element(Transformable):
     """A surface bound to an interaction. The unit a ray hits.
 
     Its frame is the surface's frame. The local methods act about the surface's
-    own axes and pivot at its center. `_moved` carries the frame, so it always
+    own axes and pivot at its center. `transformed` carries the frame, so it always
     tracks the surface's current orientation."""
 
     surface: Surface
@@ -81,8 +81,8 @@ class Element(Transformable):
             for b in branches
         ]
 
-    def _moved(self, M: np.ndarray) -> Element:
-        return Element(self.surface._moved(M), self.interaction)
+    def transformed(self, M: np.ndarray) -> Element:
+        return Element(self.surface.transformed(M), self.interaction)
 
 
 class Detector(Element):
@@ -92,13 +92,13 @@ class Detector(Element):
     the detector to its `TraceResult` so `shear` and `pointing` can be read back.
     Subclassing
     `Element` reuses the intersect/incidence machinery; only the measurement
-    readout and the type-preserving `_moved` are added."""
+    readout and the type-preserving `transformed` are added."""
 
     def __init__(self, surface: Rectangle):
         super().__init__(surface, Absorber())
 
-    def _moved(self, M: np.ndarray) -> Detector:
-        return Detector(self.surface._moved(M))
+    def transformed(self, M: np.ndarray) -> Detector:
+        return Detector(self.surface.transformed(M))
 
     def measure(self, ray: Ray):
         """`(shear, pointing)` for a ray landing on this detector.
@@ -144,7 +144,7 @@ class Compound(Transformable):
 
     Children are `Element`s or nested `Compound`s, so the tree can describe a
     breadboard of optical components, each component a small assembly of mirrors.
-    `_moved` pushes one rigid transform to every child, rotating and
+    `transformed` pushes one rigid transform to every child, rotating and
     translating the whole assembly together. `elements` flattens the tree
     depth-first into the sequential list the tracer and renderer consume.
 
@@ -163,9 +163,9 @@ class Compound(Transformable):
     def frame(self) -> Frame:
         return self._frame
 
-    def _moved(self, M: np.ndarray) -> Compound:
-        return Compound([child._moved(M) for child in self.children],
-                        self._frame._moved(M))
+    def transformed(self, M: np.ndarray) -> Compound:
+        return Compound([child.transformed(M) for child in self.children],
+                        self._frame.transformed(M))
 
     @property
     def elements(self) -> list[Element]:

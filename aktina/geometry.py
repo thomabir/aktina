@@ -88,7 +88,7 @@ class Transformable(ABC):
 
     Author a body at the origin, set its orientation there with the local
     rotates, then move it into place. A subclass overrides `frame` with its own
-    coordinate frame and implements `_moved`."""
+    coordinate frame and implements `transformed`."""
 
     @property
     def frame(self) -> "Frame":
@@ -96,52 +96,54 @@ class Transformable(ABC):
         return Frame()
 
     @abstractmethod
-    def _moved(self, M: np.ndarray) -> Self:
-        """A copy of this object moved by the lab-frame 4x4 transform M."""
+    def transformed(self, M: np.ndarray) -> Self:
+        """A copy of this object transformed by the 4x4 matrix M, in lab
+        coordinates. The move and rotate methods build on this; call it directly
+        to apply a custom M."""
         ...
 
     def move_x(self, d) -> Self:
-        return self._moved(translation((d, 0.0, 0.0)))
+        return self.transformed(translation((d, 0.0, 0.0)))
 
     def move_y(self, d) -> Self:
-        return self._moved(translation((0.0, d, 0.0)))
+        return self.transformed(translation((0.0, d, 0.0)))
 
     def move_z(self, d) -> Self:
-        return self._moved(translation((0.0, 0.0, d)))
+        return self.transformed(translation((0.0, 0.0, d)))
 
     def move_xyz(self, dx, dy, dz) -> Self:
-        return self._moved(translation((dx, dy, dz)))
+        return self.transformed(translation((dx, dy, dz)))
 
     def rotate_x(self, angle) -> Self:
-        return self._moved(rotation((1.0, 0.0, 0.0), angle, about=self.frame.origin))
+        return self.transformed(rotation((1.0, 0.0, 0.0), angle, about=self.frame.origin))
 
     def rotate_y(self, angle) -> Self:
-        return self._moved(rotation((0.0, 1.0, 0.0), angle, about=self.frame.origin))
+        return self.transformed(rotation((0.0, 1.0, 0.0), angle, about=self.frame.origin))
 
     def rotate_z(self, angle) -> Self:
-        return self._moved(rotation((0.0, 0.0, 1.0), angle, about=self.frame.origin))
+        return self.transformed(rotation((0.0, 0.0, 1.0), angle, about=self.frame.origin))
 
     def move_u(self, d) -> Self:
-        return self._moved(translation(d * self.frame.x))
+        return self.transformed(translation(d * self.frame.x))
 
     def move_v(self, d) -> Self:
-        return self._moved(translation(d * self.frame.y))
+        return self.transformed(translation(d * self.frame.y))
 
     def move_n(self, d) -> Self:
-        return self._moved(translation(d * self.frame.z))
+        return self.transformed(translation(d * self.frame.z))
 
     def move_uvn(self, du, dv, dn) -> Self:
         f = self.frame
-        return self._moved(translation(du * f.x + dv * f.y + dn * f.z))
+        return self.transformed(translation(du * f.x + dv * f.y + dn * f.z))
 
     def rotate_u(self, angle) -> Self:
-        return self._moved(rotation(self.frame.x, angle, about=self.frame.origin))
+        return self.transformed(rotation(self.frame.x, angle, about=self.frame.origin))
 
     def rotate_v(self, angle) -> Self:
-        return self._moved(rotation(self.frame.y, angle, about=self.frame.origin))
+        return self.transformed(rotation(self.frame.y, angle, about=self.frame.origin))
 
     def rotate_n(self, angle) -> Self:
-        return self._moved(rotation(self.frame.z, angle, about=self.frame.origin))
+        return self.transformed(rotation(self.frame.z, angle, about=self.frame.origin))
 
 
 class Vec3(Transformable):
@@ -161,7 +163,7 @@ class Vec3(Transformable):
         return v
 
     @abstractmethod
-    def _moved(self, M: np.ndarray) -> Vec3:
+    def transformed(self, M: np.ndarray) -> Vec3:
         """A copy of this vector under its own rule."""
         ...
 
@@ -214,7 +216,7 @@ class Vec3(Transformable):
 class Point(Vec3):
     """A position. Translation applies."""
 
-    def _moved(self, M: np.ndarray) -> Point:
+    def transformed(self, M: np.ndarray) -> Point:
         return Point((M @ np.append(self._a, 1.0))[:3])
 
 
@@ -223,7 +225,7 @@ class Direction(Vec3):
 
     _condition = staticmethod(normalize)
 
-    def _moved(self, M: np.ndarray) -> Direction:
+    def transformed(self, M: np.ndarray) -> Direction:
         return Direction(M[:3, :3] @ self._a)
 
 
@@ -232,7 +234,7 @@ class Normal(Vec3):
 
     _condition = staticmethod(normalize)
 
-    def _moved(self, M: np.ndarray) -> Normal:
+    def transformed(self, M: np.ndarray) -> Normal:
         return Normal(np.linalg.inv(M[:3, :3]).T @ self._a)
 
 
@@ -283,7 +285,7 @@ class Frame(Transformable):
     def frame(self) -> Frame:
         return self
 
-    def _moved(self, M: np.ndarray) -> Frame:
+    def transformed(self, M: np.ndarray) -> Frame:
         return Frame(M=M @ self.M)
 
 
@@ -326,9 +328,9 @@ class Surface(Transformable):
         """Ray parameter t > 0 of the hit, or None. The hit is origin + t*direction."""
         ...
 
-    def _moved(self, M: np.ndarray) -> Self:
+    def transformed(self, M: np.ndarray) -> Self:
         new = copy.copy(self)
-        new._frame = self._frame._moved(M)
+        new._frame = self._frame.transformed(M)
         return new
 
 

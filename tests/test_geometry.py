@@ -146,10 +146,10 @@ def test_frame_columns_are_axes_and_origin():
     assert np.allclose(f.M[:3, 3], (1, 2, 3))
 
 
-def test_frame_moved_premultiplies_the_matrix():
+def test_frame_transformed_premultiplies_the_matrix():
     f = Frame((0, 0, 5))
     M = rotation((1, 0, 0), np.pi / 2)
-    assert np.allclose(f._moved(M).M, M @ f.M)
+    assert np.allclose(f.transformed(M).M, M @ f.M)
 
 
 def test_local_rotate_turns_about_the_frames_own_axis():
