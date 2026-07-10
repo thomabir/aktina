@@ -53,19 +53,17 @@ def _arrow(lines, tris, start, end, color):
     tris.append(arrow_vertices(start, end, color))
 
 
-def _surface(lines, tris, surface):
-    """Add a surface (disc/quad/plane patch) plus its normal arrow."""
-    if isinstance(surface, Disk):
-        tris.append(disc_vertices(surface.center, surface.normal, surface.diameter / 2, C_MIRROR))
-        center, normal = surface.center, surface.normal
-    elif isinstance(surface, Rectangle):
-        tris.append(quad_vertices(surface.center, (surface.width / 2) * surface.u,
-                                  (surface.height / 2) * surface.v, C_MIRROR))
-        center, normal = surface.center, surface.normal
-    elif isinstance(surface, Plane):
-        tris.append(disc_vertices(surface.point, surface.normal,
-                                  PLANE_DISPLAY_RADIUS, C_MIRROR))
-        center, normal = surface.point, surface.normal
+def _surface(lines, tris, element):
+    """Add an element's surface (disc/quad/plane patch) plus its normal arrow."""
+    shape = element.shape
+    center, normal = element.center, element.normal
+    if isinstance(shape, Disk):
+        tris.append(disc_vertices(center, normal, shape.diameter / 2, C_MIRROR))
+    elif isinstance(shape, Rectangle):
+        tris.append(quad_vertices(center, (shape.width / 2) * element.u,
+                                  (shape.height / 2) * element.v, C_MIRROR))
+    elif isinstance(shape, Plane):
+        tris.append(disc_vertices(center, normal, PLANE_DISPLAY_RADIUS, C_MIRROR))
     else:
         return
     _arrow(lines, tris, center, center + NORMAL_SCALE * normal, C_NORM)
@@ -112,7 +110,7 @@ def build_render_scene(traces, elements, e_in=None) -> RenderScene:
         _arrow(lines, tris, o, o + AXIS_LENGTH * ax, col)
 
     for element in elements:
-        _surface(lines, tris, element.surface)
+        _surface(lines, tris, element)
 
     for trace in traces:
         for ray in trace.rays:

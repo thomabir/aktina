@@ -1,32 +1,30 @@
 """
-Geometry: vectors, frames, transforms, and surfaces.
+Geometry: vectors, frames, and canonical shapes.
 
-A Surface is geometry only: where it is and which way it faces. The ray physics
-is in the materials layer.
+A Frame is a rigid transform: a position and orientation stored as a 4x4 matrix M
+that maps body (local) coordinates to lab (world) coordinates. Columns 0 to 2 of M
+are the body axes x, y, z in lab coordinates; column 3 is the origin. The lab frame
+is M = I. A Frame owns all coordinate handling: to_world and to_local map points and
+directions between the two. Set orientation with a facing normal n and an optional
+up reference v; set pose later with the move and rotate methods on Transformable.
 
-A frame is a position and an orientation. A frame is stored as a 4x4 matrix M. M
-maps body coordinates to lab coordinates. Columns 0 to 2 of M are the body axes
-x, y, z, written in lab coordinates. Column 3 is the origin. A new body has
-M = I, so its axes are the lab axes and its origin is the lab origin. Set the
-orientation at spawn with a facing normal n, and an optional up reference v. Set
-it later with the move and rotate methods on Transformable.
+Point and Direction are typed homogeneous vectors. A Point carries w = 1 and
+translates; a Direction carries w = 0 and only rotates. One rule, M @ v, transforms
+both. Under rigid motion a surface normal transforms like a Direction, so there is
+no separate Normal type.
 
-The move and rotate methods each move a body by one 4x4 transform. A global
-method uses the lab axes. A local method uses the body axes x, y, z. A move
-slides the body along an axis. A rotate turns the body about an axis through its
-origin.
-
-Point, Direction, and Normal are typed vectors. Each transforms by its own rule.
-
-The surfaces are flat: Plane, Disk, Rectangle. Add a shape by subclassing
-Surface.
+Shapes are canonical: each is defined once at the origin facing +z and only ever
+sees local coordinates. Plane, Disk, and Rectangle share one planar intersector and
+differ only in their aperture test. Anything curved would subclass Shape and keep
+its own local-frame intersection. Pose lives on an Element, which pairs a shape with
+a Frame, so geometry code never sees orientation and orientation code never sees
+geometry.
 """
 
 from __future__ import annotations
 
-import copy
 from abc import ABC, abstractmethod
-from typing import Self
+from typing import NamedTuple, Self
 
 import numpy as np
 
@@ -143,96 +141,92 @@ class Transformable(ABC):
         return self.transformed(rotation(self.frame.z, angle, about=self.frame.origin))
 
 
-class Vec3(Transformable):
+class Vec4(Transformable):
+    """A homogeneous 3D vector stored as (x, y, z, w).
+
+    Subclasses fix w and an optional conditioning rule. The single transform rule
+    is M @ v: the w component makes a Point translate and a Direction not. To
+    numpy the vector presents its xyz part, so cross and dot products read as
+    ordinary 3-vectors."""
+
+    _w = 0.0
 
     def __init__(self, x, y=None, z=None):
         a = np.asarray(x, dtype=float) if y is None else np.array([x, y, z], dtype=float)
-        self._a = self._condition(np.reshape(a, (3,)))
+        a = self._condition(np.reshape(a, (-1,))[:3])
+        self._a = np.array([a[0], a[1], a[2], self._w])
 
     @staticmethod
     def _condition(v):
         return v
 
-    @abstractmethod
-    def transformed(self, M: np.ndarray) -> Vec3:
-        ...
+    def transformed(self, M: np.ndarray) -> Self:
+        return type(self)((M @ self._a)[:3])
 
     def __array__(self, dtype=None, copy=None):
-        a = self._a
+        a = self._a[:3]
         if dtype is not None:
             return a.astype(dtype)
         return a.copy() if copy else a
 
     def __iter__(self):
-        return iter(self._a)
+        return iter(self._a[:3])
 
     def __len__(self):
         return 3
 
     def __getitem__(self, i):
-        return self._a[i]
+        return self._a[:3][i]
 
     def __add__(self, other):
-        return self._a + np.asarray(other)
+        return self._a[:3] + np.asarray(other)
     __radd__ = __add__
 
     def __sub__(self, other):
-        return self._a - np.asarray(other)
+        return self._a[:3] - np.asarray(other)
 
     def __rsub__(self, other):
-        return np.asarray(other) - self._a
+        return np.asarray(other) - self._a[:3]
 
     def __mul__(self, other):
-        return self._a * np.asarray(other)
+        return self._a[:3] * np.asarray(other)
     __rmul__ = __mul__
 
     def __truediv__(self, other):
-        return self._a / np.asarray(other)
+        return self._a[:3] / np.asarray(other)
 
     def __matmul__(self, other):
-        return self._a @ np.asarray(other)
+        return self._a[:3] @ np.asarray(other)
 
     def __rmatmul__(self, other):
-        return np.asarray(other) @ self._a
+        return np.asarray(other) @ self._a[:3]
 
     def __neg__(self):
-        return -self._a
+        return -self._a[:3]
 
     def __repr__(self):
-        x, y, z = self._a
+        x, y, z = self._a[:3]
         return f"{type(self).__name__}({x:g}, {y:g}, {z:g})"
 
 
-class Point(Vec3):
-
-    def transformed(self, M: np.ndarray) -> Point:
-        return Point((M @ np.append(self._a, 1.0))[:3])
+class Point(Vec4):
+    _w = 1.0
 
 
-class Direction(Vec3):
-
+class Direction(Vec4):
+    _w = 0.0
     _condition = staticmethod(normalize)
-
-    def transformed(self, M: np.ndarray) -> Direction:
-        return Direction(M[:3, :3] @ self._a)
-
-
-class Normal(Vec3):
-
-    _condition = staticmethod(normalize)
-
-    def transformed(self, M: np.ndarray) -> Normal:
-        return Normal(np.linalg.inv(M[:3, :3]).T @ self._a) # no-op if R orthogonal (rigid transform)
 
 
 class Frame(Transformable):
-    """Position and orientation, stored as a 4x4 matrix M.
+    """Position and orientation, stored as a 4x4 rigid matrix M = [x, y, z, origin].
 
-    M = [u, v, n, center]
-    
-    default is the lab frame, M = I."""
+    The default is the lab frame, M = I. to_world and to_local map points and
+    directions between body and lab coordinates; the inverse is the closed-form
+    rigid inverse (no matrix solve, no inverse-transpose)."""
 
     def __init__(self, origin=(0.0, 0.0, 0.0), R=None, M=None):
+        self._inv = None
         if M is not None:
             self.M = np.asarray(M, dtype=float)
             return
@@ -268,6 +262,25 @@ class Frame(Transformable):
         return Direction(self.M[:3, 2])
 
     @property
+    def inv(self) -> np.ndarray:
+        """The inverse transform (world to body). Cached; closed form for rigid M."""
+        if self._inv is None:
+            R, c = self.M[:3, :3], self.M[:3, 3]
+            m = np.eye(4)
+            m[:3, :3] = R.T
+            m[:3, 3] = -R.T @ c
+            self._inv = m
+        return self._inv
+
+    def to_world(self, v: Vec4) -> Vec4:
+        """Map a Point or Direction from body to lab coordinates."""
+        return v.transformed(self.M)
+
+    def to_local(self, v: Vec4) -> Vec4:
+        """Map a Point or Direction from lab to body coordinates."""
+        return v.transformed(self.inv)
+
+    @property
     def frame(self) -> Frame:
         return self
 
@@ -275,109 +288,76 @@ class Frame(Transformable):
         return Frame(M=M @ self.M)
 
 
-class Surface(Transformable):
-    """A shape a ray can hit."""
+class Hit(NamedTuple):
+    """Where and how a ray meets a surface. A plain record, no behavior.
 
-    _frame: Frame
+    t is the ray parameter (frame-invariant under rigid motion). point and normal
+    are in whichever frame the shape was intersected: a Shape returns them local,
+    an Element maps them to world and attaches itself. uv is the local (x, y) on
+    the surface."""
 
-    @property
-    def frame(self) -> Frame:
-        return self._frame
+    t: float
+    point: Point
+    normal: Direction
+    uv: tuple
+    element: object | None = None
 
-    @property
-    def center(self) -> Point:
-        return self.frame.origin
 
-    @property
-    def u(self) -> Direction:
-        return self.frame.x
-
-    @property
-    def v(self) -> Direction:
-        return self.frame.y
-
-    @property
-    def normal(self) -> Normal:
-        return Normal(self.frame.z)
+class Shape(ABC):
+    """Canonical geometry at the origin facing +z. It only ever sees local
+    coordinates; an Element supplies the pose."""
 
     @abstractmethod
-    def normal_at(self, point) -> Normal:
+    def intersect(self, origin, direction) -> Hit | None:
+        """Local ray-surface hit as a Hit (point, normal, uv in local coordinates),
+        or None. origin and direction are in the shape's own frame."""
         ...
+
+
+class Planar(Shape):
+    """A flat shape in the local z = 0 plane. Subclasses supply the aperture test
+    `contains(x, y)`; the plane intersection is shared."""
+
+    def intersect(self, origin, direction) -> Hit | None:
+        dz = direction[2]
+        if abs(dz) < 1e-12:
+            return None
+        t = -origin[2] / dz
+        if t <= 1e-9:
+            return None
+        p = np.asarray(origin, dtype=float) + t * np.asarray(direction, dtype=float)
+        if not self.contains(p[0], p[1]):
+            return None
+        return Hit(t, Point(p), Direction(0.0, 0.0, 1.0), (float(p[0]), float(p[1])))
 
     @abstractmethod
-    def intersect(self, origin, direction):
-        """Ray parameter t > 0 of the hit, or None. The hit is origin + t*direction."""
+    def contains(self, x, y) -> bool:
         ...
 
-    def transformed(self, M: np.ndarray) -> Self:
-        new = copy.copy(self)
-        new._frame = self._frame.transformed(M)
-        return new
+
+class Plane(Planar):
+    """Infinite flat surface in the local z = 0 plane."""
+
+    def contains(self, x, y) -> bool:
+        return True
 
 
-def plane_hit(origin, direction, point, normal):
-    """Ray parameter t > 0 where origin + t*direction meets the plane, or None."""
-    origin = np.asarray(origin, dtype=float)
-    direction = np.asarray(direction, dtype=float)
-    denom = direction @ normal
-    if abs(denom) < 1e-12:
-        return None
-    t = (point - origin) @ normal / denom
-    return t if t > 1e-9 else None
+class Disk(Planar):
+    """Disk of `diameter` in the local z = 0 plane."""
 
-
-class Plane(Surface):
-    """Infinite flat surface through `point`."""
-
-    def __init__(self, point=(0.0, 0.0, 0.0), n=None, v=None):
-        self._frame = Frame.facing(point, n, v)
-
-    @property
-    def point(self) -> Point:
-        return self.frame.origin
-
-    def normal_at(self, point):
-        return self.normal
-
-    def intersect(self, origin, direction):
-        return plane_hit(origin, direction, self.point, self.normal)
-
-
-class Disk(Surface):
-    """Disk of `diameter` centered at `center`."""
-
-    def __init__(self, center=(0.0, 0.0, 0.0), diameter=1.0, n=None, v=None):
-        self._frame = Frame.facing(center, n, v)
+    def __init__(self, diameter=1.0):
         self.diameter = float(diameter)
 
-    def normal_at(self, point):
-        return self.normal
-
-    def intersect(self, origin, direction):
-        t = plane_hit(origin, direction, self.center, self.normal)
-        if t is None:
-            return None
-        hit = np.asarray(origin, dtype=float) + t * np.asarray(direction, dtype=float)
-        return t if np.linalg.norm(hit - self.center) <= self.diameter / 2 else None
+    def contains(self, x, y) -> bool:
+        return x * x + y * y <= (self.diameter / 2) ** 2
 
 
-class Rectangle(Surface):
-    """Rectangle centered at `center`, spanning `width` along u and `height`
-    along v."""
+class Rectangle(Planar):
+    """Rectangle spanning `width` along local x and `height` along local y."""
 
-    def __init__(self, center=(0.0, 0.0, 0.0), width=1.0, height=1.0, n=None, v=None):
-        self._frame = Frame.facing(center, n, v)
+    def __init__(self, width=1.0, height=1.0):
         self.width = float(width)
         self.height = float(height)
 
-    def normal_at(self, point):
-        return self.normal
-
-    def intersect(self, origin, direction):
-        t = plane_hit(origin, direction, self.center, self.normal)
-        if t is None:
-            return None
-        d = np.asarray(origin, dtype=float) + t * np.asarray(direction, dtype=float) - self.center
-        if abs(d @ self.u) <= self.width / 2 and abs(d @ self.v) <= self.height / 2:
-            return t
-        return None
+    def contains(self, x, y) -> bool:
+        return abs(x) <= self.width / 2 and abs(y) <= self.height / 2

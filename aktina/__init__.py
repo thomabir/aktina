@@ -10,13 +10,14 @@ Conventions:
   - geometric p = v_in x s, with v_in the incident direction
 
 Layers:
-  - geometry: typed vectors (Point, Direction, Normal), shapes, and rigid frames
-    (Surface, Plane, Disk, Rectangle, Frame) with fluent global/local move_ and
-    rotate_ methods (Transformable)
+  - geometry: homogeneous typed vectors (Point, Direction), rigid frames that own
+    all coordinate handling (Frame), and canonical origin-centered shapes
+    (Shape, Plane, Disk, Rectangle) with fluent global/local move_ and rotate_
+    methods (Transformable)
   - materials: named refractive-index materials (register_material, index_of) and
     field physics at a surface (Interaction, Reflector, fresnel_coeffs)
-  - core: rays, elements, compound objects, and the sequential tracer
-    (Ray, Element, Compound, trace)
+  - core: rays, elements (shape + frame + interaction), compound objects, and the
+    sequential tracer (Ray, Element, Compound, trace)
   - analysis: physical observables off a Jones matrix or field (retardance,
     ellipsometric_params, stokes, ellipse)
 
@@ -32,16 +33,16 @@ from .geometry import (
     Direction,
     Disk,
     Frame,
-    Normal,
+    Hit,
+    Planar,
     Plane,
     Point,
     Rectangle,
-    Surface,
+    Shape,
     Transformable,
-    Vec3,
+    Vec4,
     normalize,
     perp,
-    plane_hit,
     rotation,
     rotation_matrix,
     translation,
@@ -86,10 +87,10 @@ from .analysis import (
 )
 
 __all__ = [
-    "Plane", "Disk", "Rectangle", "Surface", "Transformable",
-    "Frame", "Vec3", "Point", "Direction", "Normal",
+    "Shape", "Planar", "Plane", "Disk", "Rectangle", "Hit", "Transformable",
+    "Frame", "Vec4", "Point", "Direction",
     "translation", "rotation", "rotation_matrix",
-    "normalize", "perp", "plane_hit",
+    "normalize", "perp",
     "Absorber", "Branch", "Incidence", "Interaction", "Reflector", "fresnel_coeffs",
     "ConstantIndex", "TabulatedIndex", "register_material", "index_of",
     "reflect", "refract", "sp_frame", "jones3_mat",

@@ -13,10 +13,11 @@ import numpy as np
 from .geometry import (
     Direction,
     Frame,
+    Hit,
     Plane,
     Point,
     Rectangle,
-    Surface,
+    Shape,
     Transformable,
     normalize,
     perp,
@@ -43,29 +44,64 @@ class Ray:
 
 @dataclass
 class Element(Transformable):
-    """A surface bound to an interaction. The unit a ray hits.
+    """A canonical shape placed by a frame and bound to an interaction. The unit a
+    ray hits, composed as shape + frame + interaction.
 
-    Its frame is the surface's frame. The local methods act about the surface's
-    own axes and pivot at its center. `transformed` carries the frame, so it always
-    tracks the surface's current orientation."""
+    The frame is the pose: the local methods act about its own axes and pivot at
+    its origin, and `transformed` carries it, so the element always tracks its
+    current orientation. `intersect` takes a ray to the shape's local frame,
+    intersects the canonical shape there, and maps the hit back to world."""
 
-    surface: Surface
+    shape: Shape
+    _frame: Frame
     interaction: Interaction
+
+    @classmethod
+    def facing(cls, shape: Shape, interaction: Interaction,
+               center=(0.0, 0.0, 0.0), n=None, v=None) -> Element:
+        """An element with `shape` posed at `center`, facing `n`, up reference `v`."""
+        return cls(shape, Frame.facing(center, n, v), interaction)
 
     @property
     def frame(self) -> Frame:
-        return self.surface.frame
+        return self._frame
+
+    @property
+    def center(self) -> Point:
+        return self.frame.origin
+
+    @property
+    def u(self) -> Direction:
+        return self.frame.x
+
+    @property
+    def v(self) -> Direction:
+        return self.frame.y
+
+    @property
+    def normal(self) -> Direction:
+        return self.frame.z
+
+    def intersect(self, ray: Ray) -> Hit | None:
+        """World-space Hit where `ray` meets this element, or None."""
+        o = self.frame.to_local(ray.origin)
+        d = self.frame.to_local(ray.direction)
+        hit = self.shape.intersect(o, d)
+        if hit is None:
+            return None
+        return Hit(hit.t, self.frame.to_world(hit.point),
+                   self.frame.to_world(hit.normal), hit.uv, self)
 
     def interact(self, ray: Ray) -> list[Ray]:
-        t = self.surface.intersect(ray.origin, ray.direction)
-        if t is not None:
-            ray.endpoint = Point(ray.origin + t * ray.direction)
-            point = ray.endpoint
-        else:
-            point = ray.origin
+        hit = self.intersect(ray)
+        if hit is not None:
+            ray.endpoint = hit.point
+            point, normal = hit.point, hit.normal
+        else:  # the sequential tracer hits elements in order; a missed aperture still interacts
+            point, normal = ray.origin, self.normal
         incidence = Incidence(
             v_in=ray.direction,
-            normal=self.surface.normal_at(point),
+            normal=normal,
             point=point,
             n1=ray.refractive_index,
             wavelength=ray.wavelength,
@@ -82,7 +118,7 @@ class Element(Transformable):
         ]
 
     def transformed(self, M: np.ndarray) -> Element:
-        return Element(self.surface.transformed(M), self.interaction)
+        return Element(self.shape, self.frame.transformed(M), self.interaction)
 
 
 class Detector(Element):
@@ -90,15 +126,14 @@ class Detector(Element):
 
     Built on a `Rectangle`. The bound `Absorber` ends the path; `trace` attaches
     the detector to its `TraceResult` so `shear` and `pointing` can be read back.
-    Subclassing
-    `Element` reuses the intersect/incidence machinery; only the measurement
-    readout and the type-preserving `transformed` are added."""
+    Subclassing `Element` reuses the intersect/incidence machinery; only the
+    measurement readout and the type-preserving `transformed` are added."""
 
-    def __init__(self, surface: Rectangle):
-        super().__init__(surface, Absorber())
+    def __init__(self, shape: Rectangle, frame: Frame | None = None):
+        super().__init__(shape, frame if frame is not None else Frame(), Absorber())
 
     def transformed(self, M: np.ndarray) -> Detector:
-        return Detector(self.surface.transformed(M))
+        return Detector(self.shape, self.frame.transformed(M))
 
     def measure(self, ray: Ray):
         """`(shear, pointing)` for a ray landing on this detector.
@@ -108,10 +143,9 @@ class Detector(Element):
         `(about local v, about local u)` angles in radians: a ray arriving along
         the normal gives `(0, 0)`, one tilted toward +v by 0.1 rad gives
         `(0, 0.1)`."""
-        s = self.surface
-        u, v, n = np.asarray(s.u), np.asarray(s.v), np.asarray(s.normal)
+        u, v, n = np.asarray(self.u), np.asarray(self.v), np.asarray(self.normal)
         hit = ray.endpoint if ray.endpoint is not None else ray.origin
-        offset = np.asarray(hit) - np.asarray(s.center)
+        offset = np.asarray(hit) - np.asarray(self.center)
         shear = np.array([offset @ u, offset @ v])
         d = np.asarray(ray.direction)
         axial = abs(d @ n)
@@ -125,7 +159,7 @@ def detector(center=(0.0, 0.0, 0.0), width=1.0, height=1.0, n=None, v=None) -> D
 
     `shear` reads out in (u, v) and `pointing` as tilt off the normal, also in
     (u, v). Orient at spawn with `n`/`v` or after with the rotate methods."""
-    return Detector(Rectangle(center, width, height, n=n, v=v))
+    return Detector(Rectangle(width, height), Frame.facing(center, n, v))
 
 
 def mirror(material="raw_gold", center=(0.0, 0.0, 0.0), n=None, v=None) -> Element:
@@ -135,7 +169,7 @@ def mirror(material="raw_gold", center=(0.0, 0.0, 0.0), n=None, v=None) -> Eleme
     Spawns facing +z; orient at spawn with `n`/`v` or after with the rotate
     methods. One-sided like every `Reflector`: only the front (normal-facing) side
     reflects."""
-    return Element(Plane(center, n=n, v=v), Reflector(material))
+    return Element(Plane(), Frame.facing(center, n, v), Reflector(material))
 
 
 @dataclass

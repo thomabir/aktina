@@ -8,7 +8,7 @@ at the ends, in frames you choose.
 
 ## Layers
 
-- `geometry`: shapes and rigid frames (`Surface`, `Plane`, `Disk`, `Rectangle`, `Frame`)
+- `geometry`: homogeneous typed vectors (`Point`, `Direction`), canonical origin-centered shapes (`Shape`, `Plane`, `Disk`, `Rectangle`), and rigid frames that own coordinate handling (`Frame`)
 - `materials`: named refractive-index materials (`register_material`, `index_of`) and field physics at a surface (`Interaction`, `Reflector`, `fresnel_coeffs`)
 - `core`: rays, elements, and the sequential tracer (`Ray`, `Element`, `trace`)
 - `vis`: interactive 3D viewer of a trace (`build_render_scene`, `show`)

@@ -6,7 +6,7 @@ from aktina.vis import show
 
 
 def gold_mirror(center, width=1.0, height=1.0):
-    return Element(Rectangle(center, width=width, height=height), Reflector("raw_gold"))
+    return Element.facing(Rectangle(width, height), Reflector("raw_gold"), center=center)
 
 def retroreflector(width=1.0, height=1.0):
     """A roof retroreflector built as a compound of two gold mirrors."""

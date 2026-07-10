@@ -2,9 +2,13 @@ import numpy as np
 import pytest
 
 from aktina import (
-    Direction, Disk, Frame, Normal, Plane, Point, Rectangle,
-    plane_hit, rotation, rotation_matrix,
+    Direction, Disk, Element, Frame, Plane, Point, Ray, Rectangle, Reflector,
+    rotation, rotation_matrix,
 )
+
+
+def refl():
+    return Reflector("raw_gold")
 
 
 # ---------- typed vectors ----------
@@ -17,106 +21,202 @@ def test_point_rotates_itself_like_the_rotation_matrix():
     assert isinstance(p, Point)
 
 
-def test_point_translates_but_direction_and_normal_do_not():
+def test_point_translates_but_direction_does_not():
     assert np.allclose(Point(1, 0, 0).move_z(5), (1, 0, 5))
-    assert np.allclose(Direction(1, 0, 0).move_z(5), (1, 0, 0))   # no translation
-    assert np.allclose(Normal(1, 0, 0).move_z(5), (1, 0, 0))
+    assert np.allclose(Direction(1, 0, 0).move_z(5), (1, 0, 0))   # w=0, no translation
 
 
-def test_direction_and_normal_are_unit_length():
+def test_direction_is_unit_length():
     assert np.linalg.norm(Direction(3, 0, 4)) == pytest.approx(1.0)
-    assert np.linalg.norm(Normal(0, 6, 8)) == pytest.approx(1.0)
+    assert np.linalg.norm(Direction(0, 6, 8)) == pytest.approx(1.0)
 
 
-def test_vec3_arithmetic_decays_to_ndarray():
+def test_vec4_arithmetic_decays_to_ndarray():
     out = Point(1, 2, 3) + 2.0 * Direction(0, 1, 0)
     assert type(out) is np.ndarray
     assert np.allclose(out, (1, 4, 3))
-    assert Direction(1, 0, 0) @ Normal(1, 0, 0) == pytest.approx(1.0)
+    assert Direction(1, 0, 0) @ Direction(1, 0, 0) == pytest.approx(1.0)
 
 
 def test_point_rotates_about_the_lab_origin():
-    # A Point's center is the lab origin, so it swings about the origin.
+    # A Point's frame is the lab frame, so it swings about the origin.
     p = Point(2, 0, 0).rotate_z(np.pi / 2)
     assert np.allclose(p, (0, 2, 0))
 
 
-# ---------- spawning orientation from (n, v) ----------
+def test_direction_maps_under_rotation():
+    assert np.allclose(Direction(0, 0, 1).rotate_x(np.pi / 2), (0, -1, 0))
+
+
+# ---------- frames ----------
 
 def test_rotation_matrix_default_is_identity():
     assert np.allclose(rotation_matrix(), np.eye(3))
 
 
-def test_spawn_facing_normal_orients_the_axes():
+def test_frame_facing_orients_the_axes():
     # n primary; v projected perpendicular to it. Facing +x with up +z.
-    r = Rectangle(n=(1, 0, 0), v=(0, 0, 1))
-    assert np.allclose(r.normal, (1, 0, 0))
-    assert np.allclose(r.v, (0, 0, 1))
-    assert np.allclose(np.cross(r.u, r.v), r.normal)   # right-handed
+    f = Frame.facing(n=(1, 0, 0), v=(0, 0, 1))
+    assert np.allclose(f.z, (1, 0, 0))                      # normal is the frame z axis
+    assert np.allclose(f.y, (0, 0, 1))
+    assert np.allclose(np.cross(f.x, f.y), f.z)             # right-handed
 
 
-def test_default_surface_frame_is_lab_aligned():
-    # No-arg surfaces face +z with the in-plane axes along +x (u) and +y (v).
-    assert np.allclose(Plane().normal, (0, 0, 1))
-    assert np.allclose(Disk().normal, (0, 0, 1))
-    r = Rectangle()
-    assert np.allclose(r.u, (1, 0, 0))
-    assert np.allclose(r.v, (0, 1, 0))
-    assert np.allclose(r.normal, (0, 0, 1))
+def test_default_frame_is_lab_aligned():
+    f = Frame()
+    assert np.allclose(f.x, (1, 0, 0))
+    assert np.allclose(f.y, (0, 1, 0))
+    assert np.allclose(f.z, (0, 0, 1))
+    assert np.allclose(f.origin, (0, 0, 0))
 
 
-def test_surface_fields_are_typed():
-    p = Plane((0, 0, 1))
-    assert isinstance(p.point, Point) and isinstance(p.normal, Normal)
-    assert np.linalg.norm(p.normal) == pytest.approx(1.0)
-    r = Rectangle((0, 0, 0))
-    assert isinstance(r.u, Direction) and isinstance(r.v, Direction)
+def test_frame_columns_are_axes_and_origin():
+    f = Frame((1, 2, 3), rotation_matrix(n=(1, 0, 0)))
+    assert np.allclose(f.origin, (1, 2, 3))
+    assert np.allclose(f.z, (1, 0, 0))
+    assert np.allclose(f.M[:3, 3], (1, 2, 3))
 
 
-# ---------- global vs local rotations ----------
+def test_frame_to_local_and_to_world_round_trip():
+    f = Frame.facing((1, 2, 3), n=(1, 0, 0), v=(0, 0, 1))
+    p = Point(0.4, -0.2, 0.9)
+    assert np.allclose(f.to_world(f.to_local(p)), p)       # points round-trip
+    assert isinstance(f.to_local(p), Point)
+    d = Direction(0, 0, 1)
+    local_d = f.to_local(d)
+    assert np.allclose(local_d, (0, 1, 0))                 # world +z is local +y here
+    assert isinstance(local_d, Direction)
+
+
+def test_frame_to_local_translates_points_but_not_directions():
+    f = Frame((5, 0, 0))
+    assert np.allclose(f.to_local(Point(7, 0, 0)), (2, 0, 0))
+    assert np.allclose(f.to_local(Direction(1, 0, 0)), (1, 0, 0))  # translation ignored
+
+
+def test_frame_transformed_premultiplies_the_matrix():
+    f = Frame((0, 0, 5))
+    M = rotation((1, 0, 0), np.pi / 2)
+    assert np.allclose(f.transformed(M).M, M @ f.M)
+
+
+def test_local_rotate_turns_about_the_frames_own_axis():
+    f = Frame((1, 2, 3), rotation_matrix(n=(1, 0, 0)))
+    turned = f.rotate_n(0.7)
+    assert np.allclose(turned.origin, f.origin)            # pivots at the frame origin
+    assert np.allclose(turned.z, f.z)                      # rotates about the frame's own z
+
+
+# ---------- canonical shapes (local coordinates) ----------
+
+def test_default_canonical_normal_is_plus_z():
+    hit = Plane().intersect(Point(0, 0, 5), Direction(0, 0, -1))
+    assert np.allclose(hit.normal, (0, 0, 1))
+    assert np.allclose(hit.point, (0, 0, 0))
+
+
+def test_plane_behind_ray_is_none():
+    assert Plane().intersect(Point(0, 0, 5), Direction(0, 0, 1)) is None
+
+
+def test_plane_parallel_ray_is_none():
+    assert Plane().intersect(Point(0, 0, 5), Direction(1, 0, 0)) is None
+
+
+def test_disk_inside_and_outside():
+    d = Disk(diameter=2.0)
+    assert d.intersect(Point(0.5, 0.0, 5), Direction(0, 0, -1)).t == 5.0
+    assert d.intersect(Point(1.5, 0.0, 5), Direction(0, 0, -1)) is None
+
+
+def test_rectangle_inside_and_outside():
+    r = Rectangle(width=4.0, height=2.0)
+    assert r.intersect(Point(1.5, 0.5, 5), Direction(0, 0, -1)).t == 5.0
+    assert r.intersect(Point(1.5, 1.5, 5), Direction(0, 0, -1)) is None   # beyond height
+    assert r.intersect(Point(2.5, 0.0, 5), Direction(0, 0, -1)) is None   # beyond width
+
+
+def test_hit_carries_local_uv():
+    hit = Rectangle(4.0, 2.0).intersect(Point(1.5, 0.5, 5), Direction(0, 0, -1))
+    assert hit.uv == pytest.approx((1.5, 0.5))
+
+
+# ---------- element pose (world coordinates) ----------
+
+def test_element_facing_orients_and_exposes_axes():
+    e = Element.facing(Rectangle(), refl(), n=(1, 0, 0), v=(0, 0, 1))
+    assert np.allclose(e.normal, (1, 0, 0))
+    assert np.allclose(e.v, (0, 0, 1))
+    assert np.allclose(np.cross(e.u, e.v), e.normal)
+    assert isinstance(e.normal, Direction)
+    assert isinstance(e.center, Point)
+
+
+def test_element_intersect_returns_world_hit():
+    e = Element.facing(Rectangle(4, 2), refl(), center=(0, 0, 2))
+    hit = e.intersect(Ray(direction=[0, 0, 1], origin=(0.3, -0.4, 0)))
+    assert hit.t == pytest.approx(2.0)
+    assert np.allclose(hit.point, (0.3, -0.4, 2))          # world hit point
+    assert np.allclose(hit.normal, (0, 0, 1))
+    assert hit.element is e
+    assert hit.uv == pytest.approx((0.3, -0.4))
+
+
+def test_element_miss_returns_none():
+    e = Element.facing(Disk(2.0), refl(), center=(0, 0, 2))
+    assert e.intersect(Ray(direction=[0, 0, 1], origin=(1.5, 0, 0))) is None
+
 
 def test_local_rotate_pivots_at_center_and_keeps_it_fixed():
-    # rotate_u about the body's own u-axis (post-multiply R); center unchanged.
-    r = Rectangle((0, 2, 0)).rotate_u(np.pi / 2)
-    assert np.allclose(r.center, (0, 2, 0))                  # held in place
-    assert np.allclose(r.normal, (0, -1, 0))                 # +z tipped toward -y
-    assert np.allclose(r.u, (1, 0, 0))                       # u (the pivot) unmoved
+    e = Element.facing(Rectangle(), refl(), center=(0, 2, 0)).rotate_u(np.pi / 2)
+    assert np.allclose(e.center, (0, 2, 0))                # held in place
+    assert np.allclose(e.normal, (0, -1, 0))               # +z tipped toward -y
+    assert np.allclose(e.u, (1, 0, 0))                     # u (the pivot) unmoved
 
 
 def test_global_rotate_pivots_at_center_using_lab_axes():
-    # rotate_x rotates about the lab x-axis but pivots at the body's own center,
-    # so an off-origin body turns in place instead of swinging about the origin.
-    r = Rectangle((0, 2, 0)).rotate_x(np.pi / 2)
-    assert np.allclose(r.center, (0, 2, 0))                  # held in place
-    assert np.allclose(r.normal, (0, -1, 0))                 # +z tipped toward -y
+    e = Element.facing(Rectangle(), refl(), center=(0, 2, 0)).rotate_x(np.pi / 2)
+    assert np.allclose(e.center, (0, 2, 0))
+    assert np.allclose(e.normal, (0, -1, 0))
 
 
-def test_global_and_local_rotate_differ_only_in_axis_off_origin():
-    # Both pivot at the center; away from the origin they differ because the lab
-    # axes and the body's own axes no longer coincide.
-    oriented = Rectangle((0, 2, 0), n=(1, 0, 0))
-    g = oriented.rotate_z(0.6)
-    l = oriented.rotate_n(0.6)
-    assert np.allclose(g.center, (0, 2, 0)) and np.allclose(l.center, (0, 2, 0))
-    assert not np.allclose(g.frame.M, l.frame.M)
+def test_global_and_local_rotate_differ_only_off_origin():
+    oriented = Element.facing(Rectangle(), refl(), center=(0, 2, 0), n=(1, 0, 0))
+    glob = oriented.rotate_z(0.6)
+    loc = oriented.rotate_n(0.6)
+    assert np.allclose(glob.center, (0, 2, 0)) and np.allclose(loc.center, (0, 2, 0))
+    assert not np.allclose(glob.frame.M, loc.frame.M)
 
 
 def test_local_and_global_agree_at_the_origin():
-    a = Rectangle((0, 0, 0)).rotate_x(0.7)
-    b = Rectangle((0, 0, 0)).rotate_u(0.7)
-    assert np.allclose(a.frame.M, b.frame.M)                 # same frame at the origin
+    a = Element.facing(Rectangle(), refl()).rotate_x(0.7)
+    b = Element.facing(Rectangle(), refl()).rotate_u(0.7)
+    assert np.allclose(a.frame.M, b.frame.M)
 
 
 def test_local_move_is_along_the_bodys_own_axis():
-    # face +x, then move along local n (the facing axis) by 3: moves in +x.
-    r = Rectangle((0, 0, 0), n=(1, 0, 0)).move_n(3)
-    assert np.allclose(r.center, (3, 0, 0))
+    e = Element.facing(Rectangle(), refl(), n=(1, 0, 0)).move_n(3)
+    assert np.allclose(e.center, (3, 0, 0))
 
 
 def test_rotations_do_not_commute_and_order_is_explicit():
-    forward = Rectangle().rotate_x(0.5).rotate_y(0.5)
-    reverse = Rectangle().rotate_y(0.5).rotate_x(0.5)
+    forward = Element.facing(Rectangle(), refl()).rotate_x(0.5).rotate_y(0.5)
+    reverse = Element.facing(Rectangle(), refl()).rotate_y(0.5).rotate_x(0.5)
     assert not np.allclose(forward.frame.M, reverse.frame.M)
+
+
+def test_disk_diameter_is_invariant_under_rigid_motion():
+    e = Element.facing(Disk(2.0), refl()).rotate_x(np.pi / 2).move_z(5)
+    assert e.shape.diameter == pytest.approx(2.0)          # a shape parameter, never scaled
+    assert np.allclose(e.normal, (0, -1, 0))
+    assert np.allclose(e.center, (0, 0, 5))
+
+
+def test_rectangle_rotation_swaps_extents_axis():
+    e = Element.facing(Rectangle(4.0, 2.0), refl()).rotate_n(np.pi / 2)  # roll about normal
+    assert np.allclose(e.u, (0, 1, 0))                                   # +x -> +y
+    assert e.intersect(Ray(direction=[0, 0, -1], origin=(0.0, 1.5, 5))).t == 5.0
+    assert e.intersect(Ray(direction=[0, 0, -1], origin=(1.5, 0.0, 5))) is None
 
 
 # ---------- transform builders ----------
@@ -131,75 +231,3 @@ def test_rotation_defaults_to_pivoting_at_the_origin():
     M = rotation((0, 0, 1), np.pi / 2)
     assert np.allclose((M @ (0.0, 0.0, 0.0, 1.0))[:3], (0, 0, 0))
     assert np.allclose((M @ (1.0, 0.0, 0.0, 1.0))[:3], (0, 1, 0))
-
-
-def test_rotation_maps_a_normal():
-    assert np.allclose(Normal(0, 0, 1).rotate_x(np.pi / 2), (0, -1, 0))
-
-
-# ---------- Frame ----------
-
-def test_frame_columns_are_axes_and_origin():
-    f = Frame((1, 2, 3), rotation_matrix(n=(1, 0, 0)))
-    assert np.allclose(f.origin, (1, 2, 3))
-    assert np.allclose(f.z, (1, 0, 0))                       # normal is the frame z column
-    assert np.allclose(f.M[:3, 3], (1, 2, 3))
-
-
-def test_frame_transformed_premultiplies_the_matrix():
-    f = Frame((0, 0, 5))
-    M = rotation((1, 0, 0), np.pi / 2)
-    assert np.allclose(f.transformed(M).M, M @ f.M)
-
-
-def test_local_rotate_turns_about_the_frames_own_axis():
-    f = Frame((1, 2, 3), rotation_matrix(n=(1, 0, 0)))
-    turned = f.rotate_n(0.7)
-    assert np.allclose(turned.origin, f.origin)         # pivots at the frame origin
-    assert np.allclose(turned.z, f.z)                   # rotates about the frame's own z
-
-
-# ---------- surface intersection ----------
-
-def test_plane_hit_and_parallel():
-    assert plane_hit((0, 0, 5), (0, 0, -1), np.zeros(3), np.array([0, 0, 1.0])) == 5.0
-    assert plane_hit((0, 0, 5), (1, 0, 0), np.zeros(3), np.array([0, 0, 1.0])) is None
-
-
-def test_plane_behind_ray_is_none():
-    assert Plane((0, 0, 0)).intersect((0, 0, 5), (0, 0, 1)) is None
-
-
-def test_disk_inside_and_outside():
-    d = Disk((0, 0, 0), diameter=2.0)
-    assert d.intersect((0.5, 0.0, 5), (0, 0, -1)) == 5.0
-    assert d.intersect((1.5, 0.0, 5), (0, 0, -1)) is None
-
-
-def test_disk_diameter_is_invariant_under_rigid_motion():
-    d = Disk((0, 0, 0), diameter=2.0).rotate_x(np.pi / 2).move_z(5)
-    assert d.diameter == pytest.approx(2.0)
-    assert np.allclose(d.normal, (0, -1, 0))
-    assert np.allclose(d.center, (0, 0, 5))
-
-
-def test_rectangle_inside_and_outside():
-    r = Rectangle((0, 0, 0), width=4.0, height=2.0)
-    assert r.intersect((1.5, 0.5, 5), (0, 0, -1)) == 5.0
-    assert r.intersect((1.5, 1.5, 5), (0, 0, -1)) is None   # beyond height
-    assert r.intersect((2.5, 0.0, 5), (0, 0, -1)) is None   # beyond width
-
-
-def test_rectangle_axes_stay_orthonormal_under_rotation():
-    r = Rectangle((0, 0, 0)).rotate_u(0.4).rotate_v(-0.6).rotate_n(0.2)
-    assert r.u @ r.normal == pytest.approx(0.0)
-    assert r.v @ r.normal == pytest.approx(0.0)
-    assert r.u @ r.v == pytest.approx(0.0)
-    assert np.allclose(np.cross(r.u, r.v), r.normal)        # right-handed
-
-
-def test_rectangle_rotation_swaps_extents_axis():
-    r = Rectangle((0, 0, 0), width=4.0, height=2.0)
-    r2 = r.rotate_n(np.pi / 2)                              # roll about the normal
-    assert np.allclose(r2.u, (0, 1, 0))                    # +x -> +y
-    assert r2.intersect((0.0, 1.5, 5), (0, 0, -1)) == 5.0  # width now along y

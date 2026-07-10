@@ -1,9 +1,9 @@
 import numpy as np
-from aktina import Element, Point, Ray, Disk, Reflector, trace, detector
+from aktina import Element, Ray, Disk, Reflector, trace, detector
 from aktina.vis import show
 
 def gold_mirror(center, diameter=1):
-    return Element(Disk(center, diameter), Reflector("raw_gold"))
+    return Element.facing(Disk(diameter), Reflector("raw_gold"), center=center)
 
 L1, L2, L3 = 2.0, 2.0, 2.0
 
@@ -33,7 +33,7 @@ print("pointing (u, v) (deg):", result.pointing / DEG)
 
 # print normal vectors of all mirrors
 for i, element in enumerate(elements[:-1]):
-    print(f"Mirror {i+1} normal:", element.surface.normal)
+    print(f"Mirror {i+1} normal:", element.normal)
 
 # Linear input field transverse to the +z start (vertical, along world up +y).
 e_in = np.array([0.0, 1.0, 0.0])

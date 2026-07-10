@@ -6,7 +6,7 @@ from aktina.vis import show
 
 
 def gold_square(center, size=1.4):
-    return Element(Rectangle(center, size, size), Reflector("raw_gold"))
+    return Element.facing(Rectangle(size, size), Reflector("raw_gold"), center=center)
 
 
 elements = [
