@@ -32,7 +32,6 @@ import numpy as np
 
 
 def normalize(v):
-    """Scale v to unit length."""
     v = np.asarray(v, dtype=float)
     return v / np.linalg.norm(v)
 
@@ -97,9 +96,7 @@ class Transformable(ABC):
 
     @abstractmethod
     def transformed(self, M: np.ndarray) -> Self:
-        """A copy of this object transformed by the 4x4 matrix M, in lab
-        coordinates. The move and rotate methods build on this; call it directly
-        to apply a custom M."""
+        """A copy of this object transformed by the 4x4 matrix M."""
         ...
 
     def move_x(self, d) -> Self:
@@ -147,12 +144,6 @@ class Transformable(ABC):
 
 
 class Vec3(Transformable):
-    """A 3-vector that transforms by its own rule.
-
-    Point translates. Direction ignores translation. Normal uses the inverse
-    transpose. All act like numpy arrays, and arithmetic returns plain ndarrays.
-    Their frame is the lab frame, so their local and global methods are the same
-    and pivot at the origin."""
 
     def __init__(self, x, y=None, z=None):
         a = np.asarray(x, dtype=float) if y is None else np.array([x, y, z], dtype=float)
@@ -164,7 +155,6 @@ class Vec3(Transformable):
 
     @abstractmethod
     def transformed(self, M: np.ndarray) -> Vec3:
-        """A copy of this vector under its own rule."""
         ...
 
     def __array__(self, dtype=None, copy=None):
@@ -214,14 +204,12 @@ class Vec3(Transformable):
 
 
 class Point(Vec3):
-    """A position. Translation applies."""
 
     def transformed(self, M: np.ndarray) -> Point:
         return Point((M @ np.append(self._a, 1.0))[:3])
 
 
 class Direction(Vec3):
-    """A direction. Unit length. Translation does not apply."""
 
     _condition = staticmethod(normalize)
 
@@ -230,21 +218,19 @@ class Direction(Vec3):
 
 
 class Normal(Vec3):
-    """A surface normal. Unit length. Transforms by the inverse transpose."""
 
     _condition = staticmethod(normalize)
 
     def transformed(self, M: np.ndarray) -> Normal:
-        return Normal(np.linalg.inv(M[:3, :3]).T @ self._a)
+        return Normal(np.linalg.inv(M[:3, :3]).T @ self._a) # no-op if R orthogonal (rigid transform)
 
 
 class Frame(Transformable):
-    """A frame: a position and an orientation, stored as a 4x4 matrix M.
+    """Position and orientation, stored as a 4x4 matrix M.
 
-    M maps body coordinates to lab coordinates. Columns 0 to 2 are the body axes
-    x, y, z. Column 3 is the origin. The default is the lab frame, M = I.
-
-    Build M from an origin and a 3x3 rotation matrix R, or pass a full 4x4 M."""
+    M = [u, v, n, center]
+    
+    default is the lab frame, M = I."""
 
     def __init__(self, origin=(0.0, 0.0, 0.0), R=None, M=None):
         if M is not None:
@@ -290,12 +276,7 @@ class Frame(Transformable):
 
 
 class Surface(Transformable):
-    """A shape a ray can hit.
-
-    A surface has a `frame` and any shape sizes. It spawns aligned with the lab
-    axes. Set its orientation with n and v, or with the rotate methods. center,
-    u, v, and normal read from the frame: u, v, n are the frame axes x, y, z, and
-    center is the frame origin."""
+    """A shape a ray can hit."""
 
     _frame: Frame
 
@@ -363,7 +344,7 @@ class Plane(Surface):
 
 
 class Disk(Surface):
-    """Flat disk of `diameter` centered at `center`."""
+    """Disk of `diameter` centered at `center`."""
 
     def __init__(self, center=(0.0, 0.0, 0.0), diameter=1.0, n=None, v=None):
         self._frame = Frame.facing(center, n, v)
@@ -381,7 +362,7 @@ class Disk(Surface):
 
 
 class Rectangle(Surface):
-    """Flat rectangle centered at `center`, spanning `width` along u and `height`
+    """Rectangle centered at `center`, spanning `width` along u and `height`
     along v."""
 
     def __init__(self, center=(0.0, 0.0, 0.0), width=1.0, height=1.0, n=None, v=None):
