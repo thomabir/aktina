@@ -2,8 +2,14 @@ import numpy as np
 import pytest
 
 from aktina import (
-    Compound, Element, Plane, Ray, Rectangle, Reflector,
-    flatten_elements, trace,
+    Compound,
+    Element,
+    Plane,
+    Ray,
+    Rectangle,
+    Reflector,
+    flatten_elements,
+    trace,
 )
 
 

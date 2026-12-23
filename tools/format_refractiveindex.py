@@ -1,13 +1,10 @@
-"""Convert a refractiveindex.info CSV export into aktina's material table format.
-
-refractiveindex.info exports one CSV holding consecutive blocks, each introduced
-by a `wl,<col>` header (an `n` block, and usually a `k` block) with wavelength in
-micrometers. This emits a single `wavelength_m,n,k` table in SI meters, sorted by
-wavelength, ready to ship under aktina/data/.
+"""Convert a refractiveindex.info CSV export into aktina's ``wavelength_m,n,k`` table format.
 
 Usage:
     python tools/format_refractiveindex.py input.csv output.csv [--wl-unit um]
 """
+
+from __future__ import annotations
 
 import argparse
 import sys
@@ -17,10 +14,12 @@ import numpy as np
 WL_UNITS = {"um": 1e-6, "nm": 1e-9, "m": 1.0}
 
 
-def parse_blocks(path):
-    """Return {column_name: (wl, values)} for each `wl,<col>` block in the file."""
-    blocks = {}
-    col, wl, vals = None, [], []
+def parse_blocks(path: str) -> dict[str, tuple[np.ndarray, np.ndarray]]:
+    """Parse consecutive ``wl,<col>`` blocks from a refractiveindex.info CSV."""
+    blocks: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+    col: str | None = None
+    wl: list[float] = []
+    vals: list[float] = []
     with open(path) as f:
         for line in f:
             line = line.strip()
@@ -39,10 +38,13 @@ def parse_blocks(path):
     return blocks
 
 
-def to_table(blocks, wl_scale):
-    """Merge n (required) and k (optional) blocks onto n's wavelength grid in meters."""
+def to_table(
+    blocks: dict[str, tuple[np.ndarray, np.ndarray]],
+    wl_scale: float,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Merge ``n`` (required) and ``k`` (optional) onto ``n``'s sorted wavelength grid in meters."""
     if "n" not in blocks:
-        raise ValueError("input has no `n` block")
+        raise ValueError("Input CSV has no 'n' block")
     wl_n, n = blocks["n"]
     if "k" in blocks:
         wl_k, k = blocks["k"]
@@ -53,19 +55,26 @@ def to_table(blocks, wl_scale):
     return wl_n[order] * wl_scale, n[order], k[order]
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("input")
-    ap.add_argument("output")
-    ap.add_argument("--wl-unit", choices=WL_UNITS, default="um")
-    args = ap.parse_args(argv)
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("input")
+    parser.add_argument("output")
+    parser.add_argument("--wl-unit", choices=WL_UNITS, default="um")
+    args = parser.parse_args(argv)
 
     wl_m, n, k = to_table(parse_blocks(args.input), WL_UNITS[args.wl_unit])
-    np.savetxt(args.output, np.column_stack([wl_m, n, k]),
-               delimiter=",", header="wavelength_m,n,k", comments="",
-               fmt=["%.6e", "%.6e", "%.6e"])
-    print(f"wrote {len(wl_m)} rows to {args.output} "
-          f"({wl_m[0]:.3e}-{wl_m[-1]:.3e} m)", file=sys.stderr)
+    np.savetxt(
+        args.output,
+        np.column_stack([wl_m, n, k]),
+        delimiter=",",
+        header="wavelength_m,n,k",
+        comments="",
+        fmt=["%.6e", "%.6e", "%.6e"],
+    )
+    print(
+        f"wrote {len(wl_m)} rows to {args.output} ({wl_m[0]:.3e}-{wl_m[-1]:.3e} m)",
+        file=sys.stderr,
+    )
 
 
 if __name__ == "__main__":

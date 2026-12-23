@@ -1,15 +1,8 @@
-"""
-Analytical test cases: pin the trace to closed-form physics.
+"""Analytical tests comparing traced Jones matrices against closed-form Fresnel equations.
 
-Every assertion compares a traced Jones matrix against Fresnel coefficients
-computed independently in-test, so passing means the polarization physics
-reproduces the analytical solution, not a stored regression.
-
-Geometry: incident [0, 0, 1] reflects off a flat gold mirror, a +z-facing mirror
-tilted by `pi - a` about its v-axis, so its normal [sin a, 0, -cos a] faces the
-beam (front side) at angle of incidence `a`. The plane of incidence is x-z and s
-lies along y. With in_up = out_up = normal, the projected Jones is exactly
-diag(rs, rp) in the s/p frame (see core.frame_from_up).
+Incident ray ``[0, 0, 1]`` reflects off a gold mirror rotated by ``pi - alpha``
+about ``v``, giving normal ``[sin(alpha), 0, -cos(alpha)]``. With
+``in_up = out_up = normal``, the projected Jones matrix is ``diag(rs, rp)``.
 """
 
 import numpy as np

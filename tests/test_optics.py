@@ -51,6 +51,13 @@ def test_fresnel_normal_incidence():
     assert rp == pytest.approx(-rs)        # s and p coincide at normal incidence
 
 
+def test_fresnel_total_internal_reflection_is_complex_unit_magnitude():
+    rs, rp, *_ = fresnel_coeffs(1.5, 1.0, np.radians(60.0))
+    assert np.isfinite(rs) and np.isfinite(rp)
+    assert abs(rs) == pytest.approx(1.0)
+    assert abs(rp) == pytest.approx(1.0)
+
+
 # ---------- interface geometry ----------
 
 def test_reflect_flips_normal_component():
@@ -185,6 +192,7 @@ def test_reflector_front_face_reflects():
     res = trace(Ray(direction=[0, 0, 1]), [front])
     assert len(res.rays) == 2
     assert np.allclose(res.kout, (0, 0, -1))
+    assert np.all(np.isfinite(res.M))
 
 
 def test_refract_is_independent_of_stored_normal_side():

@@ -2,8 +2,17 @@ import numpy as np
 import pytest
 
 from aktina import (
-    Direction, Disk, Element, Frame, Plane, Point, Ray, Rectangle, Reflector,
-    rotation, rotation_matrix,
+    Direction,
+    Disk,
+    Element,
+    Frame,
+    Plane,
+    Point,
+    Ray,
+    Rectangle,
+    Reflector,
+    rotation,
+    rotation_matrix,
 )
 
 
