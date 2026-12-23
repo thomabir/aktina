@@ -1,28 +1,24 @@
+"""ModernGL interactive 3D window renderer for ``RenderScene``."""
+
 from __future__ import annotations
-import numpy as np
+
 import moderngl
 import moderngl_window as mglw
+import numpy as np
 import pyglm.glm as glm
 from moderngl_window.scene.camera import KeyboardCamera
+
 from aktina.vis.scene_builder import RenderScene
-from aktina.vis.shaders import VERT, FRAG
+from aktina.vis.shaders import FRAG, VERT
 
 
 def _mat4_bytes(m) -> bytes:
-    # pyglm stores matrices row-major; GLSL mat4 uniforms need column-major bytes.
+    # pyglm stores matrices row-major; GLSL mat4 uniforms expect column-major bytes.
     return bytes(glm.transpose(m))
 
 
-# Scene data is authored y-up, matching OpenGL, so no world remap is needed.
-_WORLD = glm.mat4(1.0)
-
-
 def make_renderer(render_scene: RenderScene) -> type[mglw.WindowConfig]:
-    """Return a WindowConfig subclass that renders the given RenderScene.
-
-    Using a factory lets us pass data to the class without global state,
-    since run_window_config takes a class, not an instance.
-    """
+    """Return a ``WindowConfig`` subclass configured to render ``render_scene``."""
 
     class AktinaRenderer(mglw.WindowConfig):
         gl_version = (3, 3)
@@ -43,55 +39,83 @@ def make_renderer(render_scene: RenderScene) -> type[mglw.WindowConfig]:
             )
             self.camera.velocity = 3.0
             self.camera.set_position(5.0, 4.0, -2.0)
-            self.camera.set_rotation(125.0, -30.0)  # y-up world: look forward into +z, slightly down
+            self.camera.set_rotation(125.0, -30.0)
 
             self._prog = self.ctx.program(vertex_shader=VERT, fragment_shader=FRAG)
-
-            self._line_vao = None
-            self._tri_vao = None
-
-            if len(render_scene.line_data) > 0:
-                vbo = self.ctx.buffer(render_scene.line_data.tobytes())
-                self._line_vao = self.ctx.vertex_array(
-                    self._prog,
-                    [(vbo, "3f 4f", "in_position", "in_color")],
-                )
-
-            if len(render_scene.triangle_data) > 0:
-                vbo = self.ctx.buffer(render_scene.triangle_data.tobytes())
-                self._tri_vao = self.ctx.vertex_array(
-                    self._prog,
-                    [(vbo, "3f 4f", "in_position", "in_color")],
-                )
-
+            self._line_vao = self._upload_buffer(render_scene.line_data)
+            self._tri_vao = self._upload_buffer(render_scene.triangle_data)
             self._crosshair_vao = self._build_crosshair()
-            self._held = set()   # currently pressed keys for custom movement
+            self._held: set[int] = set()
 
-        def _build_crosshair(self):
-            a = self.wnd.aspect_ratio   # width/height
-            # arm half-length and half-thickness in equal pixel units
-            L = 0.022          # arm half-length in NDC x units
-            T = 0.0025         # arm half-thickness in NDC x units
-            Ly = L * a         # same pixel length in NDC y
-            Ty = T * a         # same pixel thickness in NDC y
-            c = (1.0, 1.0, 1.0, 0.9)
-
-            def quad(x0, y0, x1, y1):
-                return [
-                    [x0, y1, 0, *c], [x0, y0, 0, *c], [x1, y1, 0, *c],
-                    [x1, y1, 0, *c], [x0, y0, 0, *c], [x1, y0, 0, *c],
-                ]
-
-            verts = np.array(
-                quad(-L, -Ty, L, Ty) +    # horizontal bar
-                quad(-T, -Ly, T, Ly),     # vertical bar
-                dtype=np.float32,
-            )
-            vbo = self.ctx.buffer(verts.tobytes())
+        def _upload_buffer(self, data: np.ndarray):
+            if len(data) == 0:
+                return None
+            vbo = self.ctx.buffer(data.tobytes())
             return self.ctx.vertex_array(
                 self._prog,
                 [(vbo, "3f 4f", "in_position", "in_color")],
             )
+
+        def _build_crosshair(self):
+            aspect = self.wnd.aspect_ratio
+            half_len = 0.022
+            half_thick = 0.0025
+            half_len_y = half_len * aspect
+            half_thick_y = half_thick * aspect
+            color = (1.0, 1.0, 1.0, 0.9)
+
+            def quad(x0: float, y0: float, x1: float, y1: float) -> list[list[float]]:
+                return [
+                    [x0, y1, 0.0, *color],
+                    [x0, y0, 0.0, *color],
+                    [x1, y1, 0.0, *color],
+                    [x1, y1, 0.0, *color],
+                    [x0, y0, 0.0, *color],
+                    [x1, y0, 0.0, *color],
+                ]
+
+            verts = np.array(
+                quad(-half_len, -half_thick_y, half_len, half_thick_y)
+                + quad(-half_thick, -half_len_y, half_thick, half_len_y),
+                dtype=np.float32,
+            )
+            return self._upload_buffer(verts)
+
+        def _update_camera(self, frametime: float) -> None:
+            if not self._held:
+                return
+
+            keys = self.wnd.keys
+            look = np.array(self.camera.dir, dtype=float)
+            up = np.array([0.0, 1.0, 0.0])
+
+            fwd = np.array([look[0], 0.0, look[2]])
+            fwd_norm = np.linalg.norm(fwd)
+            fwd = fwd / fwd_norm if fwd_norm > 1e-6 else np.array([1.0, 0.0, 0.0])
+            right = np.cross(fwd, up)
+
+            move = np.zeros(3, dtype=float)
+            if keys.UP in self._held or keys.W in self._held:
+                move += fwd
+            if keys.DOWN in self._held or keys.S in self._held:
+                move -= fwd
+            if keys.RIGHT in self._held or keys.D in self._held:
+                move += right
+            if keys.LEFT in self._held or keys.A in self._held:
+                move -= right
+            if keys.SPACE in self._held:
+                move += up
+            if keys.LEFT_SHIFT in self._held or keys.RIGHT_SHIFT in self._held:
+                move -= up
+
+            mag = np.linalg.norm(move)
+            if mag > 1e-6:
+                move /= mag
+            pos = (
+                np.array([self.camera.position.x, self.camera.position.y, self.camera.position.z])
+                + move * self.camera.velocity * frametime
+            )
+            self.camera.set_position(pos[0], pos[1], pos[2])
 
         def on_render(self, time: float, frametime: float):
             self.ctx.clear(0.05, 0.05, 0.08)
@@ -99,52 +123,18 @@ def make_renderer(render_scene: RenderScene) -> type[mglw.WindowConfig]:
             self.ctx.blend_func = moderngl.SRC_ALPHA, moderngl.ONE_MINUS_SRC_ALPHA
 
             self._prog["m_proj"].write(_mat4_bytes(self.camera.projection.matrix))
-            self._prog["m_view"].write(_mat4_bytes(self.camera.matrix * _WORLD))
+            self._prog["m_view"].write(_mat4_bytes(self.camera.matrix))
 
-            if self._line_vao:
+            if self._line_vao is not None:
                 self.ctx.line_width = 2.0
                 self._line_vao.render(moderngl.LINES)
 
-            if self._tri_vao:
+            if self._tri_vao is not None:
                 self._tri_vao.render(moderngl.TRIANGLES)
 
-            # all movement handled here; camera.key_input is not used
-            k = self.wnd.keys
-            if self._held:
-                d = np.array(self.camera.dir, dtype=float)
-                up = np.array([0.0, 1.0, 0.0])
+            self._update_camera(frametime)
 
-                fwd_h = np.array([d[0], 0.0, d[2]])
-                fhm = np.linalg.norm(fwd_h)
-                fwd_h = fwd_h / fhm if fhm > 1e-6 else np.array([1.0, 0.0, 0.0])
-                right_h = np.cross(fwd_h, up)
-                rhm = np.linalg.norm(right_h)
-                right_h = right_h / rhm if rhm > 1e-6 else right_h
-
-                move = np.zeros(3, dtype=float)
-                # arrows: horizontal projection only
-                if k.UP    in self._held: move += fwd_h
-                if k.DOWN  in self._held: move -= fwd_h
-                if k.RIGHT in self._held: move += right_h
-                if k.LEFT  in self._held: move -= right_h
-                # Shift/Space: world vertical only
-                if k.SPACE in self._held: move += up
-                if k.LEFT_SHIFT in self._held or k.RIGHT_SHIFT in self._held: move -= up
-                # WASD: same horizontal projection as arrows
-                if k.W in self._held: move += fwd_h
-                if k.S in self._held: move -= fwd_h
-                if k.D in self._held: move += right_h
-                if k.A in self._held: move -= right_h
-
-                mag = np.linalg.norm(move)
-                if mag > 1e-6:
-                    move /= mag
-                pos = np.array([self.camera.position.x,
-                                self.camera.position.y,
-                                self.camera.position.z]) + move * 3.0 * frametime
-                self.camera.set_position(pos[0], pos[1], pos[2])
-
-            # 2D crosshair overlay — identity matrices, no depth test
+            # 2D crosshair overlay in NDC
             identity = _mat4_bytes(glm.mat4(1.0))
             self._prog["m_proj"].write(identity)
             self._prog["m_view"].write(identity)
@@ -153,15 +143,26 @@ def make_renderer(render_scene: RenderScene) -> type[mglw.WindowConfig]:
             self.ctx.enable(moderngl.DEPTH_TEST)
 
         def on_key_event(self, key, action, modifiers):
-            k = self.wnd.keys
-            movement_keys = {k.UP, k.DOWN, k.LEFT, k.RIGHT, k.SPACE,
-                             k.LEFT_SHIFT, k.RIGHT_SHIFT, k.W, k.A, k.S, k.D}
-            if action == k.ACTION_PRESS:
+            keys = self.wnd.keys
+            movement_keys = {
+                keys.UP,
+                keys.DOWN,
+                keys.LEFT,
+                keys.RIGHT,
+                keys.SPACE,
+                keys.LEFT_SHIFT,
+                keys.RIGHT_SHIFT,
+                keys.W,
+                keys.A,
+                keys.S,
+                keys.D,
+            }
+            if action == keys.ACTION_PRESS:
                 if key in movement_keys:
                     self._held.add(key)
-                elif key == k.ESCAPE:
+                elif key == keys.ESCAPE:
                     self.wnd.close()
-            elif action == k.ACTION_RELEASE:
+            elif action == keys.ACTION_RELEASE:
                 self._held.discard(key)
 
         def on_mouse_press_event(self, x: int, y: int, button: int):

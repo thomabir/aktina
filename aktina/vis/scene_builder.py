@@ -1,130 +1,165 @@
-"""Turn `TraceResult`s plus their `elements` into renderable vertex arrays.
+"""Convert trace results and optical elements into renderable vertex buffers."""
 
-A `TraceResult` does not retain its elements, so both are passed in. Imports stay
-numpy-only so scenes build and test without a GL context."""
 from __future__ import annotations
+
+from collections.abc import Iterable
 from dataclasses import dataclass
+
 import numpy as np
-from numpy.typing import NDArray
-from aktina.geometry import Disk, Plane, Rectangle
-from aktina.core import TraceResult, flatten_elements, frame_from_up
+from numpy.typing import ArrayLike, NDArray
+
 from aktina.analysis import ellipse
+from aktina.core import Compound, Element, TraceResult, flatten_elements, frame_from_up
+from aktina.geometry import Disk, Plane, Rectangle
 from aktina.vis.geometry import (
-    line_vertices, arrow_vertices, disc_vertices, quad_vertices,
-    ellipse_locus, loop_lines, cone_vertices, FLOATS_PER_VERTEX,
+    FLOATS_PER_VERTEX,
+    arrow_vertices,
+    cone_vertices,
+    disc_vertices,
+    ellipse_locus,
+    line_vertices,
+    loop_lines,
+    quad_vertices,
 )
 
-# colors: (r, g, b, a)
-C_RAY    = (1.0, 0.5, 0.1, 1.0)   # orange-red beam path
-C_DIR    = (1.0, 0.9, 0.1, 1.0)   # yellow direction arrows
-C_POL    = (0.1, 0.9, 1.0, 1.0)   # cyan polarization ellipses
-C_NORM   = (1.0, 1.0, 1.0, 0.9)   # white surface normals
-C_MIRROR = (0.3, 0.4, 0.8, 0.5)   # blue-grey surfaces
+# RGBA colors
+C_RAY = (1.0, 0.5, 0.1, 1.0)
+C_DIR = (1.0, 0.9, 0.1, 1.0)
+C_POL = (0.1, 0.9, 1.0, 1.0)
+C_NORM = (1.0, 1.0, 1.0, 0.9)
+C_MIRROR = (0.3, 0.4, 0.8, 0.5)
 C_AXIS_X = (1.0, 0.2, 0.2, 0.8)
 C_AXIS_Y = (0.2, 1.0, 0.2, 0.8)
 C_AXIS_Z = (0.2, 0.4, 1.0, 0.8)
 
-ARROW_SCALE          = 0.35   # length of direction arrows
-NORMAL_SCALE         = 0.4
-AXIS_LENGTH          = 0.5
-ELLIPSE_SCALE        = 0.25   # major-axis half-length of polarization ellipses
-ELLIPSE_HEAD_LENGTH  = 0.09   # handedness arrowhead on the ellipse loop
-ELLIPSE_HEAD_RADIUS  = 0.045
-STUB_LENGTH          = 1.0    # length of the open final segment (no endpoint)
-PLANE_DISPLAY_RADIUS = 0.6    # display size for infinite planes
+ARROW_SCALE = 0.35
+NORMAL_SCALE = 0.4
+AXIS_LENGTH = 0.5
+ELLIPSE_SCALE = 0.25
+ELLIPSE_HEAD_LENGTH = 0.09
+ELLIPSE_HEAD_RADIUS = 0.045
+STUB_LENGTH = 1.0
+PLANE_DISPLAY_RADIUS = 0.6
 
 
 @dataclass
 class RenderScene:
-    line_data:     NDArray[np.float32]
+    """Interleaved float32 vertex buffers for line and triangle primitives."""
+
+    line_data: NDArray[np.float32]
     triangle_data: NDArray[np.float32]
 
 
-def _vstack(*arrays) -> NDArray[np.float32]:
-    arrays = [a for a in arrays if a is not None and len(a) > 0]
-    if not arrays:
+def _vstack(arrays: list[NDArray[np.float32]]) -> NDArray[np.float32]:
+    non_empty = [a for a in arrays if len(a) > 0]
+    if not non_empty:
         return np.empty((0, FLOATS_PER_VERTEX), dtype=np.float32)
-    return np.vstack(arrays).astype(np.float32)
+    return np.vstack(non_empty).astype(np.float32)
 
 
-def _arrow(lines, tris, start, end, color):
-    """Add a complete arrow: shaft line + cone head."""
+def _add_arrow(
+    lines: list[NDArray[np.float32]],
+    tris: list[NDArray[np.float32]],
+    start: ArrayLike,
+    end: ArrayLike,
+    color: tuple[float, float, float, float],
+) -> None:
     lines.append(line_vertices(start, end, color))
     tris.append(arrow_vertices(start, end, color))
 
 
-def _surface(lines, tris, element):
-    """Add an element's surface (disc/quad/plane patch) plus its normal arrow."""
+def _add_surface(
+    lines: list[NDArray[np.float32]],
+    tris: list[NDArray[np.float32]],
+    element: Element,
+) -> None:
     shape = element.shape
     center, normal = element.center, element.normal
     if isinstance(shape, Disk):
-        tris.append(disc_vertices(center, normal, shape.diameter / 2, C_MIRROR))
+        tris.append(disc_vertices(center, normal, shape.diameter / 2.0, C_MIRROR))
     elif isinstance(shape, Rectangle):
-        tris.append(quad_vertices(center, (shape.width / 2) * element.u,
-                                  (shape.height / 2) * element.v, C_MIRROR))
+        tris.append(
+            quad_vertices(
+                center,
+                (shape.width / 2.0) * element.u,
+                (shape.height / 2.0) * element.v,
+                C_MIRROR,
+            )
+        )
     elif isinstance(shape, Plane):
         tris.append(disc_vertices(center, normal, PLANE_DISPLAY_RADIUS, C_MIRROR))
     else:
         return
-    _arrow(lines, tris, center, center + NORMAL_SCALE * normal, C_NORM)
+    _add_arrow(lines, tris, center, center + NORMAL_SCALE * normal, C_NORM)
 
 
-def _ellipse(lines, tris, field, midpoint, direction):
-    """Add a polarization ellipse for the lab-frame `field` at a segment midpoint."""
+def _add_ellipse(
+    lines: list[NDArray[np.float32]],
+    tris: list[NDArray[np.float32]],
+    field: NDArray[np.complex128],
+    midpoint: NDArray[np.float64],
+    direction: ArrayLike,
+) -> None:
     locus = ellipse_locus(field, midpoint, ELLIPSE_SCALE)
     if locus is None:
         return
     lines.append(loop_lines(locus, C_POL))
-    # an arrowhead on the loop marks the traversal sense (handedness); the locus
-    # runs in order of increasing theta. Skip it for a linear (degenerate) ellipse.
+    # Draw an arrowhead showing handedness unless polarization is linear.
     e2 = frame_from_up(direction) @ field
     if ellipse(e2)[0] == 0.0:
         return
-    n = len(locus)
-    i = n // 4
-    tangent = locus[(i + 1) % n] - locus[i]
+    idx = len(locus) // 4
+    tangent = locus[(idx + 1) % len(locus)] - locus[idx]
     if np.linalg.norm(tangent) > 1e-9:
-        tris.append(cone_vertices(locus[i], tangent, ELLIPSE_HEAD_LENGTH,
-                                  ELLIPSE_HEAD_RADIUS, C_POL))
+        tris.append(
+            cone_vertices(
+                locus[idx],
+                tangent,
+                ELLIPSE_HEAD_LENGTH,
+                ELLIPSE_HEAD_RADIUS,
+                C_POL,
+            )
+        )
 
 
-def build_render_scene(traces, elements, e_in=None) -> RenderScene:
-    """Build renderable geometry from trace results and the elements they hit.
+def build_render_scene(
+    traces: TraceResult | Iterable[TraceResult],
+    elements: Compound | Iterable[Element | Compound],
+    e_in: ArrayLike | None = None,
+) -> RenderScene:
+    """Build line and triangle buffers for one or more traces and their elements.
 
-    `traces` is a `TraceResult` or a list of them (e.g. one per wavelength).
-    `elements` is the list passed to `trace` and may mix `Element`s and
-    `Compound`s. If `e_in` (a complex 3-vector transverse to the initial ray) is
-    given, a polarization ellipse is drawn per segment by propagating it through
-    each ray's Jones operator."""
-    if isinstance(traces, TraceResult):
-        traces = [traces]
-    elements = flatten_elements(elements)
-    e_in = None if e_in is None else np.asarray(e_in, dtype=complex)
+    If ``e_in`` (a transverse complex 3-vector) is provided, a polarization
+    ellipse is drawn at the midpoint of each ray segment.
+    """
+    trace_list = [traces] if isinstance(traces, TraceResult) else list(traces)
+    flat_elements = flatten_elements(elements)
+    field_in = None if e_in is None else np.asarray(e_in, dtype=complex)
 
-    lines = []
-    tris = []
+    lines: list[NDArray[np.float32]] = []
+    tris: list[NDArray[np.float32]] = []
 
-    # global coordinate axes at origin
-    o = np.zeros(3)
-    for ax, col in zip(np.eye(3), [C_AXIS_X, C_AXIS_Y, C_AXIS_Z]):
-        _arrow(lines, tris, o, o + AXIS_LENGTH * ax, col)
+    origin = np.zeros(3)
+    for axis, color in zip(np.eye(3), [C_AXIS_X, C_AXIS_Y, C_AXIS_Z], strict=True):
+        _add_arrow(lines, tris, origin, origin + AXIS_LENGTH * axis, color)
 
-    for element in elements:
-        _surface(lines, tris, element)
+    for element in flat_elements:
+        _add_surface(lines, tris, element)
 
-    for trace in traces:
-        for ray in trace.rays:
+    for result in trace_list:
+        for ray in result.rays:
             start = ray.origin
-            end = ray.endpoint if ray.endpoint is not None else ray.origin + STUB_LENGTH * ray.direction
+            end = (
+                ray.endpoint
+                if ray.endpoint is not None
+                else ray.origin + STUB_LENGTH * ray.direction
+            )
             lines.append(line_vertices(start, end, C_RAY))
 
             mid = 0.5 * (start + end)
-            _arrow(lines, tris, mid, mid + ARROW_SCALE * ray.direction, C_DIR)
+            _add_arrow(lines, tris, mid, mid + ARROW_SCALE * ray.direction, C_DIR)
 
-            if e_in is not None:
-                _ellipse(lines, tris, ray.operator @ e_in, mid, ray.direction)
+            if field_in is not None:
+                _add_ellipse(lines, tris, ray.operator @ field_in, mid, ray.direction)
 
-    return RenderScene(
-        line_data=_vstack(*lines),
-        triangle_data=_vstack(*tris),
-    )
+    return RenderScene(line_data=_vstack(lines), triangle_data=_vstack(tris))
