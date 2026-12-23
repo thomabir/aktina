@@ -6,6 +6,8 @@ build-backend = "setuptools.build_meta"
 name = "aktina"
 version = "0.1.0"
 description = "3D field-operator raytracer for polarization-resolved optical chains"
+readme = "README.md"
+license = { file = "LICENSE" }
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.24",
@@ -17,13 +19,21 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest"]
+dev = ["pytest", "ruff"]
 
 [tool.setuptools]
 packages = ["aktina", "aktina.vis"]
 
 [tool.setuptools.package-data]
-aktina = ["data/*.csv"]
+aktina = ["data/*.csv", "py.typed"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
